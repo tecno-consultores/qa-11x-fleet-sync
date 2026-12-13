@@ -6,6 +6,7 @@
 > 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](ROADMAP.es.md)
 
 **Project:** `qa-11x-fleet-sync` (`tecno-consultores/qa-11x-fleet-sync`)  
+**Ecosystem Control Plane:** [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem)  
 **Architecture:** Pure Python 3.15 stdlib OCI engine (`dependencies = []`) + Rule Zero host Bash wrapper (`0` `docker.sock`, `100%` local sovereignty under `QA-GIT-GATE-01`)
 
 > **LIVING ROADMAP POLICY (Pattern A — Standard QA-11X):**
@@ -19,13 +20,13 @@
 
 | Milestone | Scope, Target Release, Wave & Dependencies | Priority & Verifiable Exit Criteria | Status | Progress |
 | :--- | :--- | :--- | :---: | :---: |
-| **Milestone 1** | `v0.2.0` (**Wave 1**, deps: none) — `docker-qa` Alignment, `R2` Lockfile Fix, SSRF Hardening & Embedded Lab | **High** · `make qa-all`, `make qa-mutation` (`>= 80%` MSI), `make qa-lab` (`< 60s` offline), `R2` post-`rotate` lockfile `certified: true` | 🚧 In Progress | `25%` |
-| **Milestone 2** | `v0.3.0` (**Wave 2**, deps: Milestone 1) — Offline Trivy Cache, `docker-bake.hcl` Source Audit & Diff Reports | **High** · Offline Trivy tarball scan (`--network none --read-only`), `audit-sources` & `rotate --dry-run --strict` green | ⏳ Pending | `0%` |
+| **Milestone 1** | `v0.2.0` (**Wave 1**, deps: none) — `docker-qa` Alignment, `R2` Lockfile Fix, SSRF Hardening, Enterprise Governance, Dual-Mode `.deb` Readiness & Embedded Lab | **High** · `make qa-all`, `make qa-mutation` (`>= 80%` MSI), `make qa-lab` (`< 60s` offline), `R2` post-`rotate` lockfile `certified: true`, `tier: "enterprise"` | 🚧 In Progress | `20%` |
+| **Milestone 2** | `v0.3.0` (**Wave 2**, deps: Milestone 1) — Offline Trivy Cache, `docker-bake.hcl` Source Audit, `.deb` Packaging & Hub Fleet Entries | **High** · Offline Trivy tarball scan (`--network none --read-only`), `audit-sources`, `rotate --dry-run --strict` & `make build-deb` green | ⏳ Pending | `0%` |
 | **Milestone 3** | `v1.0.0` (**Wave 3**, deps: Milestone 2 + `qa-testing-blueprints` M44 + `qa-11x-lab` E2E) — Signed Lockfile Sidecar, `buildqa.sh` Hook & Ecosystem Certification | **Medium** · `fleet.lock.json` v1.0 certified in `qa-11x-lab` `E2E-01`/`E2E-02`, `>= 95%` cov, `>= 80%` MSI, `0` STIG/OWASP findings | ⏳ Pending | `0%` |
 
 ---
 
-## 🚧 Milestone 1: `v0.2.0` — `docker-qa` Alignment, `R2` Lockfile Fix, SSRF Hardening & Embedded Lab
+## 🚧 Milestone 1: `v0.2.0` — `docker-qa` Alignment, `R2` Lockfile Fix, SSRF Hardening, Enterprise Governance, Dual-Mode `.deb` Readiness & Embedded Lab
 
 - [x] Align `fleet-manifest.json` with the **12 active `docker-qa` source repositories** (`17` `qa-11x` entries including `sinfallas/flutter-debug:3.50` and `sinfallas/flutter-builder:latest`, retiring `base-python-poetry`, plus `16` `third-party` sidecars = `33` entries total).
 - [x] Separate catalog entries by `"group"` (`"qa-11x"` vs `"third-party"`), attach `"source_dir"` provenance to every `qa-11x` image, and expose `--group` across `check`, `plan-contracts`, `verify-contracts`, and `export-lock`.
@@ -35,15 +36,19 @@
 - [ ] Add dedicated `tests/test___main__.unit.py` and `make qa-mutation` (`mutmut >= 80%` MSI) to close remaining `audit_test_pyramid_gaps` layers.
 - [ ] Build the embedded offline laboratory under `tests/lab/` (`fixtures/{virgin,nominal,degraded}`, adversarial mutants, `verify_lab.py`) and wire `make qa-lab` (`< 60s`, `--network none`, Zero-Footprint, covering `R2`).
 - [ ] Execute the first live certified rotation (`./scripts/fleet-sync.sh verify-contracts --group qa-11x` → `rotate --apply`) across sibling QA-11X repositories (`qa-testing-blueprints`, `qa-11x-lab`, `qa-11x-website`).
+- [ ] Author `APPROVED` EARS feature specification (`docs/specs/features/v020-fleet-lock-and-enterprise.spec.md`), upgrade `.qa-11x.json` to `tier: "enterprise"`, synchronize the unified `10`-repo Ecosystem block (`tecno-consultores/*`) in `README.{md,es.md}`, and add a prominent top callout in `README.{md,es.md}` clarifying the standalone usage model (cloned separately or installed via `.deb`, never vendored into user repositories, zero PyPI install, never baked into `sinfallas/base-python-uv:3.15` to avoid circular dependency, executed via `./scripts/fleet-sync.sh <cmd> --repo <path>`).
+- [ ] Refactor default certification cache storage to `${XDG_CACHE_HOME:-$HOME/.cache}/qa-11x-fleet-sync/`, support user-writable external `--manifest` paths alongside the read-only default catalog, and use `readlink -f` in `scripts/fleet-sync.sh` so the CLI operates identically from both a local Git clone and a read-only `/usr/share/qa-11x-fleet-sync/` `.deb` installation.
 
 ---
 
-## ⏳ Milestone 2: `v0.3.0` — Offline Trivy Cache, `docker-bake.hcl` Source Audit & Diff Reports
+## ⏳ Milestone 2: `v0.3.0` — Offline Trivy Cache, `docker-bake.hcl` Source Audit, `.deb` Packaging & Hub Fleet Entries
 
 - [ ] Support persistent read-write and offline Trivy vulnerability DB caches (`--trivy-cache-dir`, `--offline-trivy-db`) plus local image tarball scanning (`docker save` mounted `:ro` into a `--network none --read-only` Trivy container) so sequential `verify-contracts` runs eliminate redundant DB and layer downloads.
 - [ ] Add `audit-sources --docker-qa-dir <path>` to cross-check local `docker-qa/*/docker-bake.hcl` targets and `buildqa.sh` paths against `fleet-manifest.json` (detecting missing directories, broken paths, or unpinned tags).
 - [ ] Support opt-in secondary LTS/version matrices declared in `docker-bake.hcl` (Python `3.11–3.14`, Node `22/24`, PHP `8.2–8.4`) under a dedicated `--include-matrix` profile without slowing default `check`.
 - [ ] Validate digest parity across `README.md`, `TESTING.md`, and `stackRegistry.ts` via `rotate --dry-run --strict` and add `--report-md <path>` to `rotate --dry-run` and `check` for human-reviewable multi-repo summaries before local commits.
+- [ ] Add local Rule Zero Debian/Ubuntu packaging target `make build-deb` (`dpkg-deb --build --root-owner-group`, `Architecture: all`, `Recommends: docker.io | docker-ce-cli`, `/usr/bin/qa-11x-fleet-sync` → `/usr/share/qa-11x-fleet-sync/`, plus `SHA256SUMS`) as an optional distribution channel alongside Git cloning, verified via an offline `.deb` installation smoke test in Docker.
+- [ ] Register `sinfallas/qa-11x-hub-api` and `sinfallas/qa-11x-hub-web` in `fleet-manifest.json` once published to Docker Hub by `qa-11x-hub` (`v0.2.0`) so Hub multi-arch digests participate in `check`, `verify-contracts`, and `export-lock`.
 
 ---
 
@@ -89,7 +94,7 @@
 ## 🚫 Out of Scope / Non-Goals
 
 - **OCI 1.1 Referrers API, GHCR/MCR private auth & Cosign/Sigstore verification (deferred post-`v1.0.0`):** Low immediate ROI for the 33 public catalog images and introduces online PKI/transparency-log coupling incompatible with the offline-first `v0.2.0–v1.0.0` cycle.
-- **External Python runtime dependencies or third-party OCI SDKs:** Permanently rejected (`dependencies = []`) to preserve zero-supply-chain-bloat execution inside `sinfallas/base-python-uv:3.15`.
+- **External Python runtime dependencies, PyPI distribution, or baking `fleet-sync` into `sinfallas/base-python-uv:3.15`:** Permanently rejected (`dependencies = []`, avoids circular dependency with the base image it audits; optional `.deb` packaging wraps the read-only host CLI while reusing `base-python-uv:3.15` unmodified).
 - **Automated PR bots, remote CI rotation jobs, or auto-`git push`:** Permanently vetoed by `QA-GIT-GATE-01` (100% local operator sovereignty; `.github/workflows/ci.yml` stays verification-only).
 - **Mounting `/var/run/docker.sock` inside any container:** Permanently vetoed by Rule Zero; container orchestration remains exclusively in the host Bash wrapper (`scripts/fleet-sync.sh`).
 - **Separate `qa-11x-fleet-sync-lab` repository:** Permanently rejected; all domain lab fixtures and negative mutants live inside `tests/lab/`.
