@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+# Serialized Rule Zero Git hooks (QA_MAX_CONCURRENT_CONTAINERS=1).
+
+pre-commit:
+  parallel: false
+  commands:
+    python-lint:
+      glob: "*.py"
+      run: docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-python bash -euo pipefail -c 'ruff check "$@" && ruff format --check "$@" && mypy --strict --cache-dir=/tmp/mypy-cache "$@"' _ {staged_files}
+
+    bash-lint:
+      glob: "scripts/*.sh"
+      run: docker compose -f docker-compose.qa.yml run --rm -T -u "$(id -u):$(id -g)" qa-bash bash -euo pipefail -c 'for f in "$@"; do test -x "$f"; done && shellcheck -s bash -x -S warning "$@" && shfmt -i 2 -ci -d "$@"' _ {staged_files}
+
+commit-msg:
+  commands:
+    conventional-commits:
+      run: |-
+        bash -c 'first_line=$(head -n 1 "$1"); [ "${#first_line}" -le 100 ] && { printf "%s\n" "$first_line" | grep -Eq "^(Merge |Revert \")" || printf "%s\n" "$first_line" | grep -Eq "^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert|security)(\([a-z0-9._/-]+\))?!?: .{1,100}$"; } || { echo "ERROR: Conventional Commits format required (<= 100 chars)." >&2; exit 1; }' _ {1}
+
+pre-push:
+  parallel: false
+  commands:
+    qa-all:
+      run: make qa-all

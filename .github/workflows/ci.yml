@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+# Read-only CI: runs linters and offline tests only (QA-GIT-GATE-01 local sovereignty).
+
+name: QA-11X Read-Only CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qa-lint-and-unit:
+    name: Ephemeral Docker Lint & Unit Tests (Rule Zero)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Verify executable mode on scripts (QA-GIT-MODE-01)
+        run: |
+          mode="$(git ls-files -s scripts/fleet-sync.sh | awk '{print $1}')"
+          test "${mode}" = "100755"
+          test -x scripts/fleet-sync.sh
+
+      - name: Run ephemeral Docker QA lint
+        run: make qa-lint
+
+      - name: Run ephemeral Docker QA unit & BATS suites
+        run: make qa-unit

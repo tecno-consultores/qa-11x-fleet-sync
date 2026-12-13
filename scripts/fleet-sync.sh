@@ -1,0 +1,472 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+#
+# Rule Zero host wrapper for qa-11x-fleet-sync.
+# Zero host Python/jq dependencies and zero Docker socket mounting.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+PY_IMG="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653}"
+TRIVY_IMG="${QA_TRIVY_IMAGE:-aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb}"
+
+QA_CPU_LIMIT="${QA_CPU_LIMIT:-2}"
+QA_MEM_LIMIT="${QA_MEM_LIMIT:-2g}"
+QA_PIDS_LIMIT="${QA_PIDS_LIMIT:-256}"
+
+usage() {
+  cat <<'EOF'
+Usage: ./scripts/fleet-sync.sh <command> [options]
+
+Commands:
+  check [--json] [--manifest <path>]
+      Inspect upstream OCI digests via HEAD/GET without pulling images.
+      Exit codes: 0=OK, 10=DRIFT_STALE, 20=BROKEN_404|ARCH_MISMATCH|ERROR.
+
+  verify-contracts [--all | --only <id>] [--manifest <path>]
+      Pull changed candidates and certify sequentially (1 container at a time):
+      non-root UID execution, declarative runtime probes, and Trivy gate.
+
+  rotate [--dry-run | --apply] --repo <path> [--repo <path> ...] [--manifest <path>] [--json]
+      Preview (--dry-run, :ro) or atomically apply (--apply, certified only)
+      @sha256 digest rotations offline (--network none).
+
+  export-lock [--output dist/fleet.lock.json] [--manifest <path>] [--json]
+      Generate deterministic fleet.lock.json offline (--network none).
+
+  --version | -V    Show tool version.
+  --help    | -h    Show this help message.
+EOF
+}
+
+die() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+guard_non_root_host() {
+  local eff_uid="${FLEET_SYNC_EUID:-${EUID}}"
+  local dockerenv="${FLEET_SYNC_DOCKERENV:-/.dockerenv}"
+  if [ "${eff_uid}" -eq 0 ] && [ ! -f "${dockerenv}" ]; then
+    die "Refusing to execute fleet-sync.sh as root on host (Rule Zero)."
+  fi
+}
+
+require_docker() {
+  command -v docker >/dev/null 2>&1 || die "Docker Engine is required on PATH (Rule Zero)."
+}
+
+resolve_abs_file() {
+  local raw="$1"
+  [ -f "${raw}" ] || die "File not found: ${raw}"
+  local dir_part base_part
+  dir_part="$(cd "$(dirname "${raw}")" && pwd)"
+  base_part="$(basename "${raw}")"
+  printf '%s/%s\n' "${dir_part}" "${base_part}"
+}
+
+resolve_abs_dir() {
+  local raw="$1"
+  [ -d "${raw}" ] || die "Directory not found: ${raw}"
+  (cd "${raw}" && pwd)
+}
+
+run_python_container() {
+  local net_mode="$1"
+  shift
+  local docker_args=(run --rm --restart=no --init)
+  docker_args+=(--cpus="${QA_CPU_LIMIT}" --memory="${QA_MEM_LIMIT}" --pids-limit="${QA_PIDS_LIMIT}")
+  docker_args+=(--read-only --tmpfs "/tmp:rw,nosuid,nodev" --cap-drop=ALL)
+  docker_args+=(--security-opt=no-new-privileges:true -u "$(id -u):$(id -g)")
+  docker_args+=(-e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONPATH=/app/src)
+  docker_args+=(-v "${REPO_ROOT}:/app:ro" -w /app)
+  if [ "${net_mode}" = "none" ]; then
+    docker_args+=(--network none)
+  fi
+  if [ -n "${DOCKERHUB_USERNAME:-}" ] && [ -n "${DOCKERHUB_TOKEN:-}" ] && [ "${net_mode}" = "online" ]; then
+    docker_args+=(-e DOCKERHUB_USERNAME -e DOCKERHUB_TOKEN)
+  fi
+  docker "${docker_args[@]}" "$@"
+}
+
+cmd_version() {
+  run_python_container none "${PY_IMG}" python3 -m fleet_sync --version
+}
+
+cmd_check() {
+  local manifest="${REPO_ROOT}/fleet-manifest.json"
+  local extra_flags=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --json)
+        extra_flags+=(--json)
+        shift
+        ;;
+      --manifest)
+        [ "$#" -ge 2 ] || die "--manifest requires a file path"
+        manifest="$2"
+        shift 2
+        ;;
+      *)
+        die "Unknown option for check: $1"
+        ;;
+    esac
+  done
+  local abs_manifest
+  abs_manifest="$(resolve_abs_file "${manifest}")"
+  run_python_container online \
+    -v "${abs_manifest}:/config/fleet-manifest.json:ro" \
+    "${PY_IMG}" \
+    python3 -m fleet_sync check --manifest /config/fleet-manifest.json "${extra_flags[@]}"
+}
+
+check_non_root_candidate() {
+  local image_ref="$1"
+  local req_non_root="$2"
+  if [ "${req_non_root}" != "1" ]; then
+    return 0
+  fi
+  local default_user
+  default_user="$(docker image inspect --format '{{.Config.User}}' "${image_ref}" 2>/dev/null || true)"
+  case "${default_user}" in
+    "" | "root" | "0" | 0:*)
+      return 1
+      ;;
+  esac
+  docker run --rm --restart=no --init \
+    --network none \
+    --read-only \
+    --tmpfs /tmp:rw,exec,nosuid,nodev \
+    --cap-drop=ALL \
+    --security-opt=no-new-privileges:true \
+    -u "$(id -u):$(id -g)" \
+    -e HOME=/tmp \
+    "${image_ref}" \
+    sh -ec 'test "$(id -u)" != "0"' >/dev/null 2>&1
+}
+
+run_single_candidate() {
+  local slot_dir="$1"
+  local trivy_cache_dir="$2"
+  local img_id image_ref req_non_root
+  img_id="$(cat "${slot_dir}/id")"
+  image_ref="$(cat "${slot_dir}/image_ref")"
+  req_non_root="$(cat "${slot_dir}/require_non_root")"
+
+  echo "[verify-contracts] Pulling candidate ${img_id} (${image_ref})..." >&2
+  if ! docker pull "${image_ref}" >/dev/null; then
+    printf '0\n' >"${slot_dir}/non_root_ok"
+    printf '0\n' >"${slot_dir}/probes_passed"
+    printf '0\n' >"${slot_dir}/probes_total"
+    printf '1\n' >"${slot_dir}/trivy_rc"
+    printf 'docker pull failed for %s\n' "${image_ref}" >"${slot_dir}/error"
+    return 0
+  fi
+
+  local non_root_ok=1
+  if ! check_non_root_candidate "${image_ref}" "${req_non_root}"; then
+    non_root_ok=0
+  fi
+  printf '%s\n' "${non_root_ok}" >"${slot_dir}/non_root_ok"
+
+  local probes_total=0
+  local probes_passed=0
+  local probe_line
+  while IFS= read -r probe_line; do
+    [ -n "${probe_line}" ] || continue
+    probes_total=$((probes_total + 1))
+    if docker run --rm --restart=no --init \
+      --cpus="${QA_CPU_LIMIT}" \
+      --memory="${QA_MEM_LIMIT}" \
+      --pids-limit="${QA_PIDS_LIMIT}" \
+      --network none \
+      --read-only \
+      --tmpfs /tmp:rw,exec,nosuid,nodev \
+      --cap-drop=ALL \
+      --security-opt=no-new-privileges:true \
+      -u "$(id -u):$(id -g)" \
+      -e HOME=/tmp \
+      "${image_ref}" \
+      sh -ec "${probe_line}" >/dev/null 2>&1; then
+      probes_passed=$((probes_passed + 1))
+    fi
+  done <"${slot_dir}/probes.txt"
+  printf '%s\n' "${probes_passed}" >"${slot_dir}/probes_passed"
+  printf '%s\n' "${probes_total}" >"${slot_dir}/probes_total"
+
+  local trivy_rc=0
+  docker run --rm --restart=no --init \
+    --cpus="${QA_CPU_LIMIT}" \
+    --memory="${QA_MEM_LIMIT}" \
+    --pids-limit="${QA_PIDS_LIMIT}" \
+    --cap-drop=ALL \
+    --security-opt=no-new-privileges:true \
+    -u "$(id -u):$(id -g)" \
+    -e HOME=/tmp \
+    -e TRIVY_CACHE_DIR=/tmp/trivy-cache \
+    -v "${trivy_cache_dir}:/tmp/trivy-cache" \
+    "${TRIVY_IMG}" image \
+    --scanners vuln \
+    --severity HIGH,CRITICAL \
+    --ignore-unfixed \
+    --format json \
+    "${image_ref}" >"${slot_dir}/trivy.json" 2>"${slot_dir}/trivy.stderr" || trivy_rc=$?
+  printf '%s\n' "${trivy_rc}" >"${slot_dir}/trivy_rc"
+}
+
+cmd_verify_contracts() {
+  local manifest="${REPO_ROOT}/fleet-manifest.json"
+  local select_all=0
+  local only_ids=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --all)
+        select_all=1
+        shift
+        ;;
+      --only)
+        [ "$#" -ge 2 ] || die "--only requires an image id"
+        only_ids+=("$2")
+        shift 2
+        ;;
+      --manifest)
+        [ "$#" -ge 2 ] || die "--manifest requires a file path"
+        manifest="$2"
+        shift 2
+        ;;
+      *)
+        die "Unknown option for verify-contracts: $1"
+        ;;
+    esac
+  done
+
+  local abs_manifest work_dir trivy_cache
+  abs_manifest="$(resolve_abs_file "${manifest}")"
+  work_dir="$(mktemp -d "${TMPDIR:-/tmp}/fleet-sync-verify.XXXXXX")"
+  trivy_cache="${work_dir}/trivy-cache"
+  mkdir -p "${work_dir}/jobs" "${trivy_cache}"
+  # shellcheck disable=SC2064
+  trap "rm -rf '${work_dir}'" EXIT INT TERM
+
+  local plan_args=(--manifest /config/fleet-manifest.json --emit-dir /work/jobs)
+  if [ "${select_all}" -eq 1 ]; then
+    plan_args+=(--all)
+  elif [ "${#only_ids[@]}" -gt 0 ]; then
+    local item
+    for item in "${only_ids[@]}"; do
+      plan_args+=(--only "${item}")
+    done
+  else
+    local check_rc=0
+    run_python_container online \
+      -v "${abs_manifest}:/config/fleet-manifest.json:ro" \
+      -v "${work_dir}:/work:rw" \
+      "${PY_IMG}" \
+      python3 -m fleet_sync check --manifest /config/fleet-manifest.json --json --output /work/check.json >/dev/null || check_rc=$?
+    if [ "${check_rc}" -ne 0 ] && [ "${check_rc}" -ne 10 ] && [ "${check_rc}" -ne 20 ]; then
+      die "OCI check failed before contract verification (exit ${check_rc})"
+    fi
+    plan_args+=(--check-report /work/check.json)
+  fi
+
+  run_python_container none \
+    -v "${abs_manifest}:/config/fleet-manifest.json:ro" \
+    -v "${work_dir}:/work:rw" \
+    "${PY_IMG}" \
+    python3 -m fleet_sync plan-contracts "${plan_args[@]}" >/dev/null
+
+  if [ ! -s "${work_dir}/jobs/index.txt" ]; then
+    echo "No candidate images require contract verification."
+    return 0
+  fi
+
+  local slot
+  while IFS= read -r slot; do
+    [ -n "${slot}" ] || continue
+    run_single_candidate "${work_dir}/jobs/${slot}" "${trivy_cache}"
+  done <"${work_dir}/jobs/index.txt"
+
+  local cache_dir="${FLEET_SYNC_CACHE_DIR:-${REPO_ROOT}/.agents/.cache}"
+  mkdir -p "${cache_dir}"
+  chmod 0700 "${cache_dir}"
+  run_python_container none \
+    -v "${abs_manifest}:/config/fleet-manifest.json:ro" \
+    -v "${work_dir}:/work:ro" \
+    -v "${cache_dir}:/cert-cache:rw" \
+    "${PY_IMG}" \
+    python3 -m fleet_sync record-certification \
+    --manifest /config/fleet-manifest.json \
+    --results-dir /work/jobs \
+    --cache-file /cert-cache/fleet-certification.json
+}
+
+cmd_rotate() {
+  local manifest="${REPO_ROOT}/fleet-manifest.json"
+  local apply_mode=0
+  local json_mode=0
+  local repos=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --dry-run)
+        apply_mode=0
+        shift
+        ;;
+      --apply)
+        apply_mode=1
+        shift
+        ;;
+      --repo)
+        [ "$#" -ge 2 ] || die "--repo requires a directory path"
+        repos+=("$2")
+        shift 2
+        ;;
+      --manifest)
+        [ "$#" -ge 2 ] || die "--manifest requires a file path"
+        manifest="$2"
+        shift 2
+        ;;
+      --json)
+        json_mode=1
+        shift
+        ;;
+      *)
+        die "Unknown option for rotate: $1"
+        ;;
+    esac
+  done
+  [ "${#repos[@]}" -gt 0 ] || die "rotate requires at least one --repo <path>"
+
+  local abs_manifest manifest_dir manifest_base mount_mode
+  abs_manifest="$(resolve_abs_file "${manifest}")"
+  manifest_dir="$(dirname "${abs_manifest}")"
+  manifest_base="$(basename "${abs_manifest}")"
+  mount_mode="ro"
+  local cli_args=(rotate)
+  if [ "${apply_mode}" -eq 1 ]; then
+    mount_mode="rw"
+    cli_args+=(--apply)
+  else
+    cli_args+=(--dry-run)
+  fi
+  [ "${json_mode}" -eq 1 ] && cli_args+=(--json)
+
+  local mount_args=(-v "${manifest_dir}:/manifest-dir:${mount_mode}")
+  cli_args+=(--manifest "/manifest-dir/${manifest_base}")
+
+  local cache_dir="${FLEET_SYNC_CACHE_DIR:-${REPO_ROOT}/.agents/.cache}"
+  if [ -d "${cache_dir}" ]; then
+    mount_args+=(-v "${cache_dir}:/cert-cache:ro")
+    cli_args+=(--cache-file /cert-cache/fleet-certification.json)
+  else
+    cli_args+=(--cache-file /tmp/missing-fleet-certification.json)
+  fi
+
+  local idx=0
+  local repo abs_repo
+  for repo in "${repos[@]}"; do
+    abs_repo="$(resolve_abs_dir "${repo}")"
+    mount_args+=(-v "${abs_repo}:/repos/repo_${idx}:${mount_mode}")
+    cli_args+=(--repo "/repos/repo_${idx}")
+    idx=$((idx + 1))
+  done
+
+  run_python_container none \
+    "${mount_args[@]}" \
+    "${PY_IMG}" \
+    python3 -m fleet_sync "${cli_args[@]}"
+}
+
+cmd_export_lock() {
+  local manifest="${REPO_ROOT}/fleet-manifest.json"
+  local output="${REPO_ROOT}/dist/fleet.lock.json"
+  local json_mode=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --output)
+        [ "$#" -ge 2 ] || die "--output requires a file path"
+        output="$2"
+        shift 2
+        ;;
+      --manifest)
+        [ "$#" -ge 2 ] || die "--manifest requires a file path"
+        manifest="$2"
+        shift 2
+        ;;
+      --json)
+        json_mode=1
+        shift
+        ;;
+      *)
+        die "Unknown option for export-lock: $1"
+        ;;
+    esac
+  done
+
+  local abs_manifest out_dir out_base
+  abs_manifest="$(resolve_abs_file "${manifest}")"
+  mkdir -p "$(dirname "${output}")"
+  out_dir="$(resolve_abs_dir "$(dirname "${output}")")"
+  out_base="$(basename "${output}")"
+
+  local mount_args=(-v "${abs_manifest}:/config/fleet-manifest.json:ro" -v "${out_dir}:/out:rw")
+  local cli_args=(export-lock --manifest /config/fleet-manifest.json --output "/out/${out_base}")
+  local cache_dir="${FLEET_SYNC_CACHE_DIR:-${REPO_ROOT}/.agents/.cache}"
+  if [ -d "${cache_dir}" ]; then
+    mount_args+=(-v "${cache_dir}:/cert-cache:ro")
+    cli_args+=(--cache-file /cert-cache/fleet-certification.json)
+  else
+    cli_args+=(--cache-file /tmp/missing-fleet-certification.json)
+  fi
+  [ "${json_mode}" -eq 1 ] && cli_args+=(--json)
+
+  run_python_container none \
+    "${mount_args[@]}" \
+    "${PY_IMG}" \
+    python3 -m fleet_sync "${cli_args[@]}"
+}
+
+main() {
+  guard_non_root_host
+  if [ "$#" -eq 0 ]; then
+    usage
+    exit 1
+  fi
+  case "$1" in
+    -h | --help | help)
+      usage
+      exit 0
+      ;;
+    -V | --version)
+      require_docker
+      cmd_version
+      ;;
+    check)
+      require_docker
+      shift
+      cmd_check "$@"
+      ;;
+    verify-contracts)
+      require_docker
+      shift
+      cmd_verify_contracts "$@"
+      ;;
+    rotate)
+      require_docker
+      shift
+      cmd_rotate "$@"
+      ;;
+    export-lock)
+      require_docker
+      shift
+      cmd_export_lock "$@"
+      ;;
+    *)
+      die "Unknown command: $1 (use --help for usage)"
+      ;;
+  esac
+}
+
+main "$@"

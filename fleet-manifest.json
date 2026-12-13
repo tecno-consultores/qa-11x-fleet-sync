@@ -1,0 +1,665 @@
+{
+  "schema_version": "1.0",
+  "images": [
+    {
+      "id": "python-uv-3.15",
+      "repo": "sinfallas/base-python-uv",
+      "tag": "3.15",
+      "digest": "sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "python3 --version >/dev/null",
+        "uv --version >/dev/null",
+        "ruff --version >/dev/null",
+        "pytest --version >/dev/null",
+        "mypy --version >/dev/null",
+        "bandit --version >/dev/null",
+        "radon --version >/dev/null",
+        "pip-audit --version >/dev/null",
+        "test \"${DEEPEVAL_TELEMETRY_OPT_OUT:-}\" = \"YES\"",
+        "python3 -c \"import importlib.metadata as m; names={(d.metadata.get('Name') or '').lower() for d in m.distributions()}; vs=[m.version(k) for k in ('opentelemetry-api','opentelemetry-sdk') if k in names]; assert len(vs)<2 or vs[0]==vs[1], vs\""
+      ]
+    },
+    {
+      "id": "python-poetry-3.15",
+      "repo": "sinfallas/base-python-poetry",
+      "tag": "3.15",
+      "digest": "sha256:322b2cfad64ac8ce3f71cd8287f83f8fdc5f531b9bc7d2593e7e7a62181dd504",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "python3 --version >/dev/null",
+        "poetry --version >/dev/null",
+        "pip --version >/dev/null"
+      ]
+    },
+    {
+      "id": "node-ionic-26",
+      "repo": "sinfallas/base-node-ionic",
+      "tag": "26",
+      "digest": "sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "node -v >/dev/null",
+        "pnpm -v >/dev/null",
+        "(calm --version || calm --help) >/dev/null",
+        "promptfoo --version >/dev/null",
+        "test \"${PROMPTFOO_DISABLE_TELEMETRY:-}\" = \"1\"",
+        "test \"${DO_NOT_TRACK:-}\" = \"1\"",
+        "out=\"$(npm install left-pad 2>&1 || true)\"; ! npm install left-pad >/dev/null 2>&1 && printf '%s' \"$out\" | grep -qi 'BLOQUEO'"
+      ]
+    },
+    {
+      "id": "php-composer-8.5",
+      "repo": "sinfallas/basephpcomposer",
+      "tag": "8.5",
+      "digest": "sha256:c883571ab1ce22a28a63af9f024a39c7d20939df7eb2db8bdb8b71d2965fbe57",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "php -v >/dev/null",
+        "for ext in pcov pdo_pgsql pgsql redis bcmath intl zip; do php -m | grep -qi \"^${ext}$\"; done",
+        "composer --version >/dev/null",
+        "phpstan --version >/dev/null",
+        "phpunit --version >/dev/null"
+      ]
+    },
+    {
+      "id": "bash-qa",
+      "repo": "sinfallas/base-bash-qa",
+      "tag": "latest",
+      "digest": "sha256:9aa9aff39303b33268917378585f1706cfec079a02aaabc6bf29c8df2cd5059d",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "short_prefix_patterns": [
+        "@sha256:9aa9aff3..."
+      ],
+      "runtime_probes": [
+        "bats --version >/dev/null",
+        "shellcheck --version >/dev/null",
+        "shfmt --version >/dev/null",
+        "kcov --version >/dev/null",
+        "jq --version >/dev/null",
+        "for d in bats-support bats-assert bats-file bats-mock; do test -d \"/opt/bats-libs/${d}\"; done"
+      ]
+    },
+    {
+      "id": "karatelabs-2.1.4",
+      "repo": "sinfallas/karatelabs",
+      "tag": "2.1.4",
+      "digest": "sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "java -version >/dev/null 2>&1",
+        "mvn --version >/dev/null"
+      ]
+    },
+    {
+      "id": "remote-graphify",
+      "repo": "sinfallas/remote-graphify",
+      "tag": "latest",
+      "digest": "sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "short_prefix_patterns": [
+        "@sha256:25519c83..."
+      ],
+      "runtime_probes": [
+        "graphify --help >/dev/null",
+        "graphifyy --help >/dev/null",
+        "graphify-mcp --help >/dev/null"
+      ]
+    },
+    {
+      "id": "mobile-appium-26",
+      "repo": "sinfallas/base-mobile-appium",
+      "tag": "26",
+      "digest": "sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "java -version >/dev/null 2>&1",
+        "adb version >/dev/null",
+        "node --version >/dev/null",
+        "pnpm --version >/dev/null",
+        "appium --version >/dev/null",
+        "appium driver list --installed --json | grep -q uiautomator2",
+        "out=\"$(npm install left-pad 2>&1 || true)\"; ! npm install left-pad >/dev/null 2>&1 && printf '%s' \"$out\" | grep -qi 'BLOQUEO'"
+      ]
+    },
+    {
+      "id": "dotnet-11",
+      "repo": "sinfallas/base-dotnet",
+      "tag": "11",
+      "digest": "sha256:bd71d80f1e62c81a0044a17d8749a69438b06341fd63ed8c6cea5f2e5f18f26a",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "dotnet --version >/dev/null",
+        "dotnet format --version >/dev/null",
+        "dotnet ef --version >/dev/null",
+        "dotnet stryker --help >/dev/null",
+        "dotnet CycloneDX --help >/dev/null"
+      ]
+    },
+    {
+      "id": "dotnet-10",
+      "repo": "sinfallas/base-dotnet",
+      "tag": "10",
+      "digest": "sha256:8710b22e66e5e903ae16c02edcd143fa9c530fe4b3af2b31fb69fd4f7ee50a22",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "dotnet --version >/dev/null",
+        "dotnet format --version >/dev/null",
+        "dotnet ef --version >/dev/null",
+        "dotnet stryker --help >/dev/null",
+        "dotnet CycloneDX --help >/dev/null"
+      ]
+    },
+    {
+      "id": "java-25",
+      "repo": "sinfallas/base-java",
+      "tag": "25",
+      "digest": "sha256:c61892c772a97cfd2bcb9e3ff4ab627167ae870f76bf1d0db0122fa21a16b25a",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "java -version >/dev/null 2>&1",
+        "mvn -v >/dev/null",
+        "GRADLE_USER_HOME=/tmp/gradle gradle --version >/dev/null",
+        "spotbugs -version >/dev/null"
+      ]
+    },
+    {
+      "id": "java-21",
+      "repo": "sinfallas/base-java",
+      "tag": "21",
+      "digest": "sha256:c706b94e2ea4737aa6b355c223dcfc92b49209ca18b851f18058402645d7a033",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "java -version >/dev/null 2>&1",
+        "mvn -v >/dev/null",
+        "GRADLE_USER_HOME=/tmp/gradle gradle --version >/dev/null",
+        "spotbugs -version >/dev/null"
+      ]
+    },
+    {
+      "id": "go-1.27",
+      "repo": "sinfallas/base-go",
+      "tag": "1.27",
+      "digest": "sha256:4cbfd914470942150c9d56413f95aab474273f674e97421da8be39f97e21ca94",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "go version >/dev/null",
+        "golangci-lint --version >/dev/null",
+        "govulncheck -version >/dev/null",
+        "gremlins --version >/dev/null",
+        "sqlc version >/dev/null",
+        "goose -version >/dev/null",
+        "migrate -version >/dev/null",
+        "cyclonedx-gomod version >/dev/null"
+      ]
+    },
+    {
+      "id": "go-1.26",
+      "repo": "sinfallas/base-go",
+      "tag": "1.26",
+      "digest": "sha256:5ab38763ff17a7b2377f67b081c05d89d0eee8372146d2de62bf0c2d77d805c8",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "go version >/dev/null",
+        "golangci-lint --version >/dev/null",
+        "govulncheck -version >/dev/null",
+        "gremlins --version >/dev/null",
+        "sqlc version >/dev/null",
+        "goose -version >/dev/null",
+        "migrate -version >/dev/null",
+        "cyclonedx-gomod version >/dev/null"
+      ]
+    },
+    {
+      "id": "flutter-3.50",
+      "repo": "sinfallas/base-flutter",
+      "tag": "3.50",
+      "digest": "sha256:5372025650d3328ecc34e8fe6390244411fe30c63e5db8a681513ebff90e7785",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "flutter --version --suppress-analytics >/dev/null",
+        "dart --version >/dev/null 2>&1",
+        "lcov --version >/dev/null",
+        "command -v mutation_test >/dev/null"
+      ]
+    },
+    {
+      "id": "rust-stable",
+      "repo": "sinfallas/base-rust",
+      "tag": "stable",
+      "digest": "sha256:fae4cb147fb81f50b771a59489153ca40ed5fd9c389ab44a51c70e100a1389a9",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "rustc --version >/dev/null",
+        "cargo --version >/dev/null",
+        "cargo clippy --version >/dev/null",
+        "cargo fmt --version >/dev/null",
+        "cargo llvm-cov --version >/dev/null",
+        "cargo mutants --version >/dev/null",
+        "cargo deny --version >/dev/null",
+        "cargo cyclonedx --version >/dev/null",
+        "sccache --version >/dev/null"
+      ]
+    },
+    {
+      "id": "alpine-3.21",
+      "repo": "alpine",
+      "tag": "3.21",
+      "digest": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "sh -c 'true'"
+      ]
+    },
+    {
+      "id": "trivy-0.76.2",
+      "repo": "aquasec/trivy",
+      "tag": "0.76.2",
+      "digest": "sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "trivy --version >/dev/null"
+      ]
+    },
+    {
+      "id": "keydb-6.3.4",
+      "repo": "eqalpha/keydb",
+      "tag": "latest",
+      "digest": "sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "keydb-server --version >/dev/null"
+      ]
+    },
+    {
+      "id": "pumba-0.10.1",
+      "repo": "gaiaadm/pumba",
+      "tag": "0.10.1",
+      "digest": "sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": []
+    },
+    {
+      "id": "iproute2",
+      "repo": "gaiadocker/iproute2",
+      "tag": "latest",
+      "digest": "sha256:d0cd5819fbeaf2e7501dcb223bb5bad4fda7c1e76ff9877baba6e559c70b6d1e",
+      "required_platforms": [
+        "linux/amd64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "tc -V >/dev/null"
+      ]
+    },
+    {
+      "id": "k6-2.4.0",
+      "repo": "grafana/k6",
+      "tag": "2.4.0",
+      "digest": "sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "k6 version >/dev/null"
+      ]
+    },
+    {
+      "id": "codeql-container",
+      "repo": "mcr.microsoft.com/cstsectools/codeql-container",
+      "tag": "latest",
+      "digest": "sha256:0fd52101e30652e0998be85f6e09ac59534c6f40cebb670acd77b78869c45bc2",
+      "required_platforms": [
+        "linux/amd64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "codeql --version >/dev/null"
+      ]
+    },
+    {
+      "id": "playwright-1.65.2",
+      "repo": "mcr.microsoft.com/playwright",
+      "tag": "v1.65.2-noble",
+      "digest": "sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "node -v >/dev/null",
+        "test -d /ms-playwright",
+        "ls /ms-playwright/chromium-*/chrome-linux*/chrome >/dev/null"
+      ]
+    },
+    {
+      "id": "nginx-unprivileged-1.27",
+      "repo": "nginxinc/nginx-unprivileged",
+      "tag": "1.27-alpine",
+      "digest": "sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "nginx -v >/dev/null 2>&1"
+      ]
+    },
+    {
+      "id": "nginx-exporter-1.3.0",
+      "repo": "nginx/nginx-prometheus-exporter",
+      "tag": "1.3.0",
+      "digest": "sha256:6477cf3bddc4e042d3496856fb2e8e382301bac47fb18cb83924389717261cb1",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": []
+    },
+    {
+      "id": "postgres-17-alpine",
+      "repo": "postgres",
+      "tag": "17-alpine",
+      "digest": "sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "postgres --version >/dev/null"
+      ]
+    },
+    {
+      "id": "prometheus-2.55.1",
+      "repo": "prom/prometheus",
+      "tag": "v2.55.1",
+      "digest": "sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "prometheus --version >/dev/null"
+      ]
+    },
+    {
+      "id": "pushgateway-1.10.0",
+      "repo": "prom/pushgateway",
+      "tag": "v1.10.0",
+      "digest": "sha256:7a4d0696a24ef4e8bad62bee5656855a0aff2f26416d8cb32009dc28d6263604",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "pushgateway --version >/dev/null 2>&1"
+      ]
+    },
+    {
+      "id": "actionlint-1.7.7",
+      "repo": "rhysd/actionlint",
+      "tag": "1.7.7",
+      "digest": "sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "actionlint -version >/dev/null"
+      ]
+    },
+    {
+      "id": "semgrep-1.119.0",
+      "repo": "semgrep/semgrep",
+      "tag": "1.119.0",
+      "digest": "sha256:f552de9f1ad268552aaea0487a9c1694eb08071b01ff3e51fbdb02420ce828a6",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "semgrep --version >/dev/null"
+      ]
+    },
+    {
+      "id": "zap-stable-2.15.0",
+      "repo": "zaproxy/zap-stable",
+      "tag": "2.15.0",
+      "digest": "sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "zap.sh -version >/dev/null"
+      ]
+    }
+  ],
+  "skip_paths": [
+    "CHANGELOG.md",
+    "CHANGELOG.es.md",
+    "mcp-server/CHANGELOG.md",
+    "mcp-server/CHANGELOG.es.md",
+    "manifest.json",
+    "graphify-out/**"
+  ]
+}

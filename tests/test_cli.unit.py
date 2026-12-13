@@ -1,0 +1,280 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+"""Unit tests for fleet_sync.cli subcommands and exit codes."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from fleet_sync.cli import main
+from fleet_sync.manifest import FleetManifest, ImageSpec, TrivyGate, save_manifest_atomic
+from fleet_sync.oci_client import CheckStatus, ImageCheckResult
+
+DIGEST_OLD = "sha256:" + "1" * 64
+DIGEST_NEW = "sha256:" + "2" * 64
+
+
+def _setup_manifest(tmp_path: Path) -> Path:
+    manifest_path = tmp_path / "fleet-manifest.json"
+    manifest = FleetManifest(
+        schema_version="1.0",
+        images=(
+            ImageSpec(
+                id="py-uv",
+                repo="sinfallas/base-python-uv",
+                tag="3.15",
+                digest=DIGEST_OLD,
+                required_platforms=("linux/amd64",),
+                require_non_root=True,
+                trivy_gate=TrivyGate(),
+                runtime_probes=("python3 --version",),
+            ),
+        ),
+        skip_paths=("CHANGELOG.md",),
+    )
+    save_manifest_atomic(manifest, manifest_path)
+    return manifest_path
+
+
+def test_cli_version(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["--version"])
+    assert exc.value.code == 0
+    assert "0.1.0" in capsys.readouterr().out
+
+
+def test_cli_check_table_json_and_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest_path = _setup_manifest(tmp_path)
+    fake_res = ImageCheckResult(
+        id="py-uv",
+        repo="sinfallas/base-python-uv",
+        tag="3.15",
+        pinned_digest=DIGEST_OLD,
+        live_digest=DIGEST_NEW,
+        status=CheckStatus.DRIFT_STALE,
+        pinned_exists=True,
+        available_platforms=("linux/amd64",),
+        missing_platforms=(),
+        detail="drifted",
+    )
+    monkeypatch.setattr(
+        "fleet_sync.cli.OciRegistryClient.check_manifest",
+        lambda _self, _m, max_workers=8: [fake_res],
+    )
+
+    rc_table = main(["check", "--manifest", str(manifest_path)])
+    assert rc_table == 10
+    assert "DRIFT_STALE" in capsys.readouterr().out
+
+    out_report = tmp_path / "check.json"
+    rc_json = main(
+        ["check", "--manifest", str(manifest_path), "--json", "--output", str(out_report)]
+    )
+    assert rc_json == 10
+    parsed = json.loads(capsys.readouterr().out)
+    assert parsed["summary"]["drift_stale"] == 1
+    assert out_report.is_file()
+
+
+def test_cli_plan_record_rotate_and_export_lock_flow(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest_path = _setup_manifest(tmp_path)
+    check_report = tmp_path / "check.json"
+    check_report.write_text(
+        json.dumps(
+            {
+                "results": [
+                    {
+                        "id": "py-uv",
+                        "repo": "sinfallas/base-python-uv",
+                        "tag": "3.15",
+                        "pinned_digest": DIGEST_OLD,
+                        "live_digest": DIGEST_NEW,
+                        "status": "DRIFT_STALE",
+                        "pinned_exists": True,
+                        "available_platforms": ["linux/amd64"],
+                        "missing_platforms": [],
+                        "detail": "moved",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    jobs_dir = tmp_path / "jobs"
+    rc_plan = main(
+        [
+            "plan-contracts",
+            "--manifest",
+            str(manifest_path),
+            "--check-report",
+            str(check_report),
+            "--emit-dir",
+            str(jobs_dir),
+        ]
+    )
+    assert rc_plan == 0
+    plan_data = json.loads(capsys.readouterr().out)
+    assert plan_data["count"] == 1
+
+    # Record via JSON file (fail case)
+    raw_results = tmp_path / "raw.json"
+    raw_results.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "py-uv",
+                    "candidate_digest": DIGEST_NEW,
+                    "non_root_ok": True,
+                    "probes_passed": 0,
+                    "probes_total": 1,
+                    "trivy_json_raw": json.dumps({"SchemaVersion": 2, "Results": []}),
+                    "trivy_exit_code": 0,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cache_path = tmp_path / ".agents" / ".cache" / "fleet-certification.json"
+    rc_fail = main(
+        [
+            "record-certification",
+            "--manifest",
+            str(manifest_path),
+            "--results",
+            str(raw_results),
+            "--cache-file",
+            str(cache_path),
+        ]
+    )
+    assert rc_fail == 1
+    assert json.loads(capsys.readouterr().out)["failed"] == 1
+
+    # Record via results-dir (pass case)
+    slot = jobs_dir / "000"
+    (slot / "non_root_ok").write_text("1\n", encoding="utf-8")
+    (slot / "probes_passed").write_text("1\n", encoding="utf-8")
+    (slot / "probes_total").write_text("1\n", encoding="utf-8")
+    (slot / "trivy_rc").write_text("0\n", encoding="utf-8")
+    (slot / "trivy.json").write_text(
+        json.dumps({"SchemaVersion": 2, "Results": []}), encoding="utf-8"
+    )
+    rc_pass = main(
+        [
+            "record-certification",
+            "--manifest",
+            str(manifest_path),
+            "--results-dir",
+            str(jobs_dir),
+            "--cache-file",
+            str(cache_path),
+        ]
+    )
+    assert rc_pass == 0
+    assert json.loads(capsys.readouterr().out)["passed"] == 1
+
+    # Rotate dry-run and apply
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    (repo_dir / "compose.yml").write_text(
+        f"image: sinfallas/base-python-uv:3.15@{DIGEST_OLD}\n", encoding="utf-8"
+    )
+
+    rc_dry = main(
+        [
+            "rotate",
+            "--dry-run",
+            "--manifest",
+            str(manifest_path),
+            "--repo",
+            str(repo_dir),
+            "--cache-file",
+            str(cache_path),
+        ]
+    )
+    assert rc_dry == 0
+    assert "[dry-run]" in capsys.readouterr().out
+
+    rc_apply = main(
+        [
+            "rotate",
+            "--apply",
+            "--json",
+            "--manifest",
+            str(manifest_path),
+            "--repo",
+            str(repo_dir),
+            "--cache-file",
+            str(cache_path),
+        ]
+    )
+    assert rc_apply == 0
+    assert json.loads(capsys.readouterr().out)["manifest_updated"] is True
+
+    # Export lockfile (human and JSON)
+    lock_path = tmp_path / "dist" / "fleet.lock.json"
+    assert main(["export-lock", "--manifest", str(manifest_path), "--output", str(lock_path)]) == 0
+    assert "Exported" in capsys.readouterr().out
+    assert (
+        main(
+            ["--json", "export-lock", "--manifest", str(manifest_path), "--output", str(lock_path)]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out)["image_count"] == 1
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["check", "--manifest", "/nonexistent/manifest.json"],
+        ["record-certification", "--manifest", "{manifest}"],
+    ],
+)
+def test_cli_error_returns_exit_1(
+    tmp_path: Path, argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest_path = _setup_manifest(tmp_path)
+    resolved = [a.replace("{manifest}", str(manifest_path)) for a in argv]
+    assert main(resolved) == 1
+    assert "ERROR:" in capsys.readouterr().err
+
+
+def test_cli_record_rejects_bad_payload_and_unknown_id(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest_path = _setup_manifest(tmp_path)
+    bad_file = tmp_path / "bad.json"
+    bad_file.write_text('{"not": "list"}', encoding="utf-8")
+    assert (
+        main(["record-certification", "--manifest", str(manifest_path), "--results", str(bad_file)])
+        == 1
+    )
+    assert "JSON array" in capsys.readouterr().err
+
+    unk_file = tmp_path / "unk.json"
+    unk_file.write_text(
+        json.dumps([{"id": "unknown", "candidate_digest": DIGEST_OLD}]), encoding="utf-8"
+    )
+    assert (
+        main(["record-certification", "--manifest", str(manifest_path), "--results", str(unk_file)])
+        == 1
+    )
+    assert "Unknown image id" in capsys.readouterr().err
+
+    bad_check: Any = tmp_path / "bad_check.json"
+    bad_check.write_text('{"results": "nope"}', encoding="utf-8")
+    assert (
+        main(["plan-contracts", "--manifest", str(manifest_path), "--check-report", str(bad_check)])
+        == 1
+    )
+    assert "Invalid check report" in capsys.readouterr().err

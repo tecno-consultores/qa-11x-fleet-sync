@@ -1,0 +1,259 @@
+#!/usr/bin/env bats
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+setup() {
+  REPO_ROOT="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
+  SCRIPT="${REPO_ROOT}/scripts/fleet-sync.sh"
+  WORK_TMP="$(mktemp -d)"
+  FAKE_BIN="${WORK_TMP}/bin"
+  MOCK_LOG="${WORK_TMP}/docker.log"
+  MOCK_STATE="${WORK_TMP}/state"
+  FLEET_SYNC_CACHE_DIR="${WORK_TMP}/cache"
+  mkdir -p "${FAKE_BIN}" "${MOCK_STATE}"
+  export MOCK_LOG MOCK_STATE FLEET_SYNC_CACHE_DIR
+
+  cat >"${FAKE_BIN}/docker" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" >>"${MOCK_LOG}"
+
+sub="${1:-}"
+shift || true
+
+case "${sub}" in
+  pull)
+    [ "${MOCK_PULL_FAIL:-0}" -eq 1 ] && exit 1
+    exit 0
+    ;;
+  image)
+    if [ "${1:-}" = "inspect" ]; then
+      printf '%s\n' "${MOCK_INSPECT_USER:-10001:10001}"
+      exit 0
+    fi
+    exit 0
+    ;;
+  run)
+    # Locate -v host:container mounts to emulate Python CLI container behavior
+    work_host=""
+    cert_host=""
+    out_host=""
+    prev=""
+    for tok in "$@"; do
+      if [ "${prev}" = "-v" ]; then
+        case "${tok}" in
+          *:/work:*) work_host="${tok%%:/work:*}" ;;
+          *:/cert-cache:*) cert_host="${tok%%:/cert-cache:*}" ;;
+          *:/out:*) out_host="${tok%%:/out:*}" ;;
+        esac
+      fi
+      prev="${tok}"
+    done
+
+    cmd_str="$*"
+    case "${cmd_str}" in
+      *"-m fleet_sync --version"*)
+        echo "qa-11x-fleet-sync 0.1.0"
+        exit 0
+        ;;
+      *"-m fleet_sync check"*)
+        if [ -n "${work_host}" ]; then
+          printf '{"results":[]}\n' >"${work_host}/check.json"
+        fi
+        echo "MOCK_CHECK_OK"
+        exit "${MOCK_CHECK_RC:-0}"
+        ;;
+      *"-m fleet_sync plan-contracts"*)
+        if [ -n "${work_host}" ] && [ "${MOCK_EMPTY_PLAN:-0}" -ne 1 ]; then
+          mkdir -p "${work_host}/jobs/000"
+          printf '000\n' >"${work_host}/jobs/index.txt"
+          printf 'python-uv-3.15\n' >"${work_host}/jobs/000/id"
+          printf 'sinfallas/base-python-uv@sha256:%064d\n' 1 >"${work_host}/jobs/000/image_ref"
+          printf 'sha256:%064d\n' 1 >"${work_host}/jobs/000/digest"
+          printf '%s\n' "${MOCK_REQ_NON_ROOT:-1}" >"${work_host}/jobs/000/require_non_root"
+          printf 'python3 --version\n' >"${work_host}/jobs/000/probes.txt"
+        elif [ -n "${work_host}" ]; then
+          : >"${work_host}/jobs/index.txt"
+        fi
+        echo '{"count":1}'
+        exit 0
+        ;;
+      *"-m fleet_sync record-certification"*)
+        if [ -n "${cert_host}" ]; then
+          printf '{"schema_version":"1.0"}\n' >"${cert_host}/fleet-certification.json"
+        fi
+        echo '{"passed":1,"failed":0}'
+        exit "${MOCK_RECORD_RC:-0}"
+        ;;
+      *"-m fleet_sync rotate"*)
+        if [ "${MOCK_ROTATE_FAIL:-0}" -eq 1 ]; then
+          echo "ERROR: Certification gate blocked --apply" >&2
+          exit 1
+        fi
+        echo "[rotate] ok"
+        exit 0
+        ;;
+      *"-m fleet_sync export-lock"*)
+        if [ -n "${out_host}" ]; then
+          printf '{"schema_version":"1.0","images":[]}\n' >"${out_host}/fleet.lock.json"
+        fi
+        echo "Exported /out/fleet.lock.json"
+        exit 0
+        ;;
+      *"aquasec/trivy"*)
+        if [ "${MOCK_TRIVY_FAIL:-0}" -eq 1 ]; then
+          echo '{"SchemaVersion":2,"Results":[{"Vulnerabilities":[{"Severity":"CRITICAL"}]}]}'
+          exit 1
+        fi
+        echo '{"SchemaVersion":2,"Results":[]}'
+        exit 0
+        ;;
+      *'test "$(id -u)" != "0"'*)
+        [ "${MOCK_NONROOT_EXEC_FAIL:-0}" -eq 1 ] && exit 1
+        exit 0
+        ;;
+      *"sh -ec python3 --version"*)
+        [ "${MOCK_PROBE_FAIL:-0}" -eq 1 ] && exit 1
+        exit 0
+        ;;
+    esac
+    exit 0
+    ;;
+esac
+EOF
+  chmod +x "${FAKE_BIN}/docker"
+  export PATH="${FAKE_BIN}:${PATH}"
+}
+
+teardown() {
+  rm -rf "${WORK_TMP}"
+}
+
+@test "QA-GIT-MODE-01: fleet-sync.sh is executable and never mounts docker.sock" {
+  [ -x "${SCRIPT}" ]
+  ! grep -v '^[[:space:]]*#' "${SCRIPT}" | grep -q 'docker\.sock'
+}
+
+@test "help flags succeed and missing/unknown commands fail closed" {
+  run "${SCRIPT}" --help
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"Usage:"* ]]
+
+  run "${SCRIPT}" -h
+  [ "${status}" -eq 0 ]
+
+  run "${SCRIPT}"
+  [ "${status}" -eq 1 ]
+
+  run "${SCRIPT}" unknown-cmd
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Unknown command"* ]]
+}
+
+@test "root guard blocks execution on host outside container" {
+  run env FLEET_SYNC_EUID=0 FLEET_SYNC_DOCKERENV="${WORK_TMP}/no-dockerenv" "${SCRIPT}" --help
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Refusing to execute"* ]]
+}
+
+@test "version and missing docker guard work cleanly" {
+  run "${SCRIPT}" --version
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"0.1.0"* ]]
+  grep -q -- '--network none' "${MOCK_LOG}"
+
+  run env PATH="/usr/bin:/bin" "${SCRIPT}" --version
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Docker Engine is required"* ]]
+}
+
+@test "check propagates exit codes, supports --json/--manifest and passes optional DockerHub env" {
+  run env DOCKERHUB_USERNAME="mock-user" DOCKERHUB_TOKEN="mock-token-123456" \
+    "${SCRIPT}" check --json --manifest "${REPO_ROOT}/fleet-manifest.json"
+  [ "${status}" -eq 0 ]
+  grep -q -- '--read-only' "${MOCK_LOG}"
+  grep -q -- '--cap-drop=ALL' "${MOCK_LOG}"
+  grep -q -- '-e DOCKERHUB_USERNAME -e DOCKERHUB_TOKEN' "${MOCK_LOG}"
+  ! grep -q 'mock-token-123456' "${MOCK_LOG}"
+
+  run env MOCK_CHECK_RC=10 "${SCRIPT}" check
+  [ "${status}" -eq 10 ]
+
+  run "${SCRIPT}" check --bogus
+  [ "${status}" -eq 1 ]
+}
+
+@test "verify-contracts handles empty drift plan, --only pass, and check hard failure" {
+  run env MOCK_EMPTY_PLAN=1 "${SCRIPT}" verify-contracts
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"No candidate images require contract verification"* ]]
+
+  run env MOCK_CHECK_RC=1 "${SCRIPT}" verify-contracts
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"OCI check failed"* ]]
+
+  run "${SCRIPT}" verify-contracts --only python-uv-3.15 --manifest "${REPO_ROOT}/fleet-manifest.json"
+  [ "${status}" -eq 0 ]
+  grep -q '^pull ' "${MOCK_LOG}"
+  grep -q 'aquasec/trivy' "${MOCK_LOG}"
+  grep -q 'record-certification' "${MOCK_LOG}"
+
+  run "${SCRIPT}" verify-contracts --invalid-flag
+  [ "${status}" -eq 1 ]
+}
+
+@test "verify-contracts records failure branches (pull fail, root user, probe fail, trivy fail)" {
+  run env MOCK_PULL_FAIL=1 MOCK_RECORD_RC=1 "${SCRIPT}" verify-contracts --all
+  [ "${status}" -eq 1 ]
+
+  run env MOCK_INSPECT_USER="root" MOCK_RECORD_RC=1 "${SCRIPT}" verify-contracts --only python-uv-3.15
+  [ "${status}" -eq 1 ]
+
+  run env MOCK_PROBE_FAIL=1 MOCK_TRIVY_FAIL=1 MOCK_RECORD_RC=1 "${SCRIPT}" verify-contracts --only python-uv-3.15
+  [ "${status}" -eq 1 ]
+
+  run env MOCK_REQ_NON_ROOT=0 "${SCRIPT}" verify-contracts --only alpine-3.21
+  [ "${status}" -eq 0 ]
+}
+
+@test "rotate enforces --network none, :ro on --dry-run, :rw on --apply, and blocks uncertified apply" {
+  target_repo="${WORK_TMP}/target-repo"
+  mkdir -p "${target_repo}"
+
+  run "${SCRIPT}" rotate --dry-run --json --repo "${target_repo}" --manifest "${REPO_ROOT}/fleet-manifest.json"
+  [ "${status}" -eq 0 ]
+  grep -q -- '--network none' "${MOCK_LOG}"
+  grep -q -- "${target_repo}:/repos/repo_0:ro" "${MOCK_LOG}"
+
+  run env MOCK_ROTATE_FAIL=1 "${SCRIPT}" rotate --apply --repo "${target_repo}"
+  [ "${status}" -eq 1 ]
+  grep -q -- "${target_repo}:/repos/repo_0:rw" "${MOCK_LOG}"
+
+  mkdir -p "${FLEET_SYNC_CACHE_DIR}"
+  run "${SCRIPT}" rotate --dry-run --repo "${target_repo}"
+  [ "${status}" -eq 0 ]
+  grep -q -- "${FLEET_SYNC_CACHE_DIR}:/cert-cache:ro" "${MOCK_LOG}"
+
+  run "${SCRIPT}" rotate
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"at least one --repo"* ]]
+
+  run "${SCRIPT}" rotate --unknown
+  [ "${status}" -eq 1 ]
+}
+
+@test "export-lock runs offline with --network none and supports --output/--json/--manifest" {
+  out_file="${WORK_TMP}/dist/fleet.lock.json"
+  run "${SCRIPT}" export-lock --output "${out_file}" --manifest "${REPO_ROOT}/fleet-manifest.json" --json
+  [ "${status}" -eq 0 ]
+  [ -f "${out_file}" ]
+  grep -q -- '--network none' "${MOCK_LOG}"
+
+  mkdir -p "${FLEET_SYNC_CACHE_DIR}"
+  run "${SCRIPT}" export-lock --output "${out_file}"
+  [ "${status}" -eq 0 ]
+  grep -q -- "${FLEET_SYNC_CACHE_DIR}:/cert-cache:ro" "${MOCK_LOG}"
+
+  run "${SCRIPT}" export-lock --bad-flag
+  [ "${status}" -eq 1 ]
+}

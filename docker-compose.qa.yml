@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+# Ephemeral non-root QA containers (Rule Zero / QA-DOCKER-LOOP-01)
+
+services:
+  qa-python:
+    image: sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653
+    restart: "no"
+    network_mode: none
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    mem_limit: 2g
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=256M,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    working_dir: /app
+    environment:
+      HOME: /tmp
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTHONPATH: /app/src
+      COVERAGE_FILE: /tmp/.coverage
+      UV_CACHE_DIR: /tmp/uv-cache
+      RUFF_CACHE_DIR: /tmp/ruff-cache
+      MYPY_CACHE_DIR: /tmp/mypy-cache
+    volumes:
+      - .:/app
+
+  qa-bash:
+    image: sinfallas/base-bash-qa@sha256:9aa9aff39303b33268917378585f1706cfec079a02aaabc6bf29c8df2cd5059d
+    restart: "no"
+    network_mode: none
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    cpus: "${QA_CPU_LIMIT:-2.0}"
+    mem_limit: 1g
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=256M,exec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    working_dir: /app
+    environment:
+      HOME: /tmp
+      _USER: qa
+    volumes:
+      - .:/app

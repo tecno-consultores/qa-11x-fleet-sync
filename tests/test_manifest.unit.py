@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+"""Unit tests for fleet_sync.manifest (trimodal: Virgin / Nominal / Degraded)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from fleet_sync.manifest import (
+    DEFAULT_SKIP_PATHS,
+    ManifestError,
+    compute_manifest_sha256,
+    load_manifest,
+    load_strict_json,
+    parse_manifest_data,
+    save_manifest_atomic,
+    validate_contained_path,
+    validate_digest,
+    write_text_atomic,
+)
+
+DIGEST_A = "sha256:" + "a" * 64
+DIGEST_B = "sha256:" + "b" * 64
+
+
+def _sample_manifest_dict() -> dict[str, Any]:
+    return {
+        "schema_version": "1.0",
+        "images": [
+            {
+                "id": "python-uv-3.15",
+                "repo": "sinfallas/base-python-uv",
+                "tag": "3.15",
+                "digest": DIGEST_A,
+                "required_platforms": ["linux/amd64", "linux/arm64"],
+                "require_non_root": True,
+                "trivy_gate": {"max_high": 0, "max_critical": 0},
+                "short_prefix_patterns": ["@sha256:aaaaaaaa..."],
+                "runtime_probes": ["python3 --version >/dev/null"],
+            }
+        ],
+        "skip_paths": ["CHANGELOG.md", "graphify-out/**"],
+    }
+
+
+def test_real_fleet_manifest_has_32_valid_entries() -> None:
+    manifest_path = Path("fleet-manifest.json")
+    manifest = load_manifest(manifest_path)
+    assert manifest.schema_version == "1.0"
+    assert len(manifest.images) == 32
+    sinfallas_imgs = [img for img in manifest.images if img.repo.startswith("sinfallas/")]
+    third_party = [img for img in manifest.images if not img.repo.startswith("sinfallas/")]
+    assert len(sinfallas_imgs) == 16
+    assert len(third_party) == 16
+    by_id = manifest.by_id()
+    assert "@sha256:9aa9aff3..." in by_id["bash-qa"].short_prefix_patterns
+    assert any("BLOQUEO" in p for p in by_id["node-ionic-26"].runtime_probes)
+    assert any("opentelemetry-sdk" in p for p in by_id["python-uv-3.15"].runtime_probes)
+
+
+def test_reject_duplicate_json_keys_and_invalid_json() -> None:
+    with pytest.raises(ManifestError, match="Duplicate JSON key"):
+        load_strict_json('{"a": 1, "a": 2}')
+    with pytest.raises(ManifestError, match="Invalid JSON"):
+        load_strict_json("{bad json")
+
+
+def test_manifest_roundtrip_and_sha256(tmp_path: Path) -> None:
+    path = tmp_path / "fleet-manifest.json"
+    manifest = parse_manifest_data(_sample_manifest_dict())
+    save_manifest_atomic(manifest, path)
+    reloaded = load_manifest(path)
+    assert reloaded == manifest
+    assert reloaded.images[0].tag_ref == "sinfallas/base-python-uv:3.15"
+    assert reloaded.images[0].digest_ref() == f"sinfallas/base-python-uv@{DIGEST_A}"
+    assert reloaded.images[0].digest_ref(DIGEST_B) == f"sinfallas/base-python-uv@{DIGEST_B}"
+    sha = compute_manifest_sha256(path)
+    assert validate_digest(sha) == sha
+
+
+def test_default_skip_paths_and_optional_fields() -> None:
+    data = {
+        "schema_version": "1.0",
+        "images": [
+            {
+                "id": "alpine-3.21",
+                "repo": "alpine",
+                "tag": "3.21",
+                "digest": DIGEST_A,
+                "required_platforms": ["linux/amd64"],
+            }
+        ],
+    }
+    manifest = parse_manifest_data(data)
+    assert manifest.skip_paths == DEFAULT_SKIP_PATHS
+    assert manifest.images[0].require_non_root is True
+    assert manifest.images[0].runtime_probes == ()
+    assert manifest.images[0].short_prefix_patterns == ()
+
+
+@pytest.mark.parametrize(
+    ("mutator", "match"),
+    [
+        (lambda d: d.update({"schema_version": "2.0"}), "Unsupported schema_version"),
+        (lambda d: d.update({"images": []}), "non-empty list"),
+        (lambda d: d["images"][0].update({"id": "bad id!"}), "Invalid images"),
+        (lambda d: d["images"][0].update({"repo": ""}), "repo"),
+        (lambda d: d["images"][0].update({"tag": ""}), "tag"),
+        (lambda d: d["images"][0].update({"digest": "sha256:1234"}), "Invalid images"),
+        (lambda d: d["images"][0].update({"required_platforms": []}), "non-empty list"),
+        (lambda d: d["images"][0].update({"require_non_root": "yes"}), "boolean"),
+        (lambda d: d["images"][0].update({"trivy_gate": {"max_high": -1}}), "non-negative"),
+        (lambda d: d["images"][0].update({"trivy_gate": {"max_high": True}}), "non-negative"),
+        (lambda d: d["images"][0].update({"short_prefix_patterns": "bad"}), "must be a list"),
+        (lambda d: d["images"][0].update({"short_prefix_patterns": ["bad"]}), "short_prefix"),
+        (lambda d: d["images"][0].update({"runtime_probes": "bad"}), "must be a list"),
+        (lambda d: d["images"][0].update({"runtime_probes": ["   "]}), "non-empty str"),
+        (lambda d: d.update({"skip_paths": "bad"}), "must be a list"),
+        (lambda d: d.update({"skip_paths": ["/etc/passwd"]}), "SEC-PATH-01"),
+        (lambda d: d.update({"skip_paths": ["../escape.txt"]}), "SEC-PATH-01"),
+        (lambda d: d.update({"skip_paths": ["bad\\path"]}), "SEC-PATH-01"),
+        (lambda d: d.update({"skip_paths": [""]}), "Invalid skip_paths"),
+    ],
+)
+def test_manifest_validation_rejects_malformed_inputs(mutator: Any, match: str) -> None:
+    data = _sample_manifest_dict()
+    mutator(data)
+    with pytest.raises(ManifestError, match=match):
+        parse_manifest_data(data)
+
+
+def test_duplicate_image_ids_and_non_dict_root() -> None:
+    with pytest.raises(ManifestError, match="JSON object"):
+        parse_manifest_data(["not", "a", "dict"])
+    data = _sample_manifest_dict()
+    data["images"].append(dict(data["images"][0]))
+    with pytest.raises(ManifestError, match="Duplicate image id"):
+        parse_manifest_data(data)
+
+
+def test_missing_manifest_and_path_containment(tmp_path: Path) -> None:
+    missing = tmp_path / "missing.json"
+    with pytest.raises(ManifestError, match="not found"):
+        load_manifest(missing)
+    with pytest.raises(ManifestError, match="not found"):
+        compute_manifest_sha256(missing)
+
+    safe_dir = tmp_path / "repo"
+    safe_dir.mkdir()
+    inside = safe_dir / "file.txt"
+    inside.write_text("ok", encoding="utf-8")
+    assert validate_contained_path(safe_dir, inside) == inside.resolve()
+
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret", encoding="utf-8")
+    with pytest.raises(ManifestError, match="SEC-PATH-01"):
+        validate_contained_path(safe_dir, outside)
+
+
+def test_write_text_atomic_sets_mode_and_cleans_on_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "sub" / "out.json"
+    write_text_atomic(target, json.dumps({"ok": True}), mode=0o600)
+    assert (target.stat().st_mode & 0o777) == 0o600
+
+    def _fail_replace(_src: Path, _dst: Path) -> None:
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr("fleet_sync.manifest.os.replace", _fail_replace)
+    with pytest.raises(OSError, match="simulated replace failure"):
+        write_text_atomic(target, "new")
+    assert list(target.parent.glob("*.tmp")) == []

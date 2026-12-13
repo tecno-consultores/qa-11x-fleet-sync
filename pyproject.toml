@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+
+[build-system]
+requires = ["setuptools>=75.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qa-11x-fleet-sync"
+version = "0.1.0"
+description = "Local-first OCI digest verifier, runtime contract certifier, and atomic @sha256 rotator for the QA-11X Docker fleet."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+authors = [
+  { name = "Jesus Palencia", email = "sinfallas@gmail.com" },
+]
+dependencies = []
+
+[project.scripts]
+fleet-sync = "fleet_sync.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C901", "FLY", "PLR0913"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 5
+
+[tool.ruff.lint.pylint]
+max-args = 4
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unused_configs = true
+warn_return_any = true
+disallow_untyped_defs = true
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "*.unit.py"]
+addopts = "--import-mode=importlib --strict-markers --tb=short"
+
+[tool.coverage.run]
+branch = true
+source = ["src/fleet_sync"]
+omit = ["src/fleet_sync/__main__.py"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+
+[tool.bandit]
+targets = ["src"]
+exclude_dirs = ["tests"]
