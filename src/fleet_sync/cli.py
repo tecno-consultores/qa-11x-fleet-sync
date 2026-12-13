@@ -27,6 +27,7 @@ from fleet_sync.contracts import (
 )
 from fleet_sync.lockfile import export_lockfile
 from fleet_sync.manifest import (
+    VALID_IMAGE_GROUPS,
     ImageSpec,
     ManifestError,
     compute_manifest_sha256,
@@ -72,12 +73,13 @@ def _summarize_check_results(results: list[ImageCheckResult]) -> dict[str, int]:
 
 
 def _handle_check(args: argparse.Namespace) -> int:
-    manifest = load_manifest(Path(args.manifest))
+    manifest = load_manifest(Path(args.manifest)).filter_group(args.group)
     client = OciRegistryClient(timeout=float(args.timeout))
     results = client.check_manifest(manifest, max_workers=int(args.workers))
     exit_code = compute_check_exit_code(results)
     payload = {
         "schema_version": manifest.schema_version,
+        "group": args.group,
         "exit_code": exit_code,
         "summary": _summarize_check_results(results),
         "results": [r.to_dict() for r in results],
@@ -118,7 +120,7 @@ def _parse_check_result_entry(item: Any) -> ImageCheckResult:
 
 def _handle_plan_contracts(args: argparse.Namespace) -> int:
     manifest_path = Path(args.manifest)
-    manifest = load_manifest(manifest_path)
+    manifest = load_manifest(manifest_path).filter_group(args.group)
     check_results = _load_check_results_file(Path(args.check_report)) if args.check_report else None
     plan = build_contract_plan(
         manifest=manifest,
@@ -222,6 +224,7 @@ def _handle_export_lock(args: argparse.Namespace) -> int:
         manifest_path=Path(args.manifest),
         output_path=Path(args.output),
         cache_path=Path(args.cache_file),
+        group=args.group,
     )
     if args.json:
         _emit_json(result.to_dict())
@@ -251,15 +254,26 @@ def _add_common_flags(sub: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_group_flag(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument(
+        "--group",
+        choices=sorted(VALID_IMAGE_GROUPS),
+        default=None,
+        help="Restrict to image group (qa-11x or third-party)",
+    )
+
+
 def _configure_subcommands(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_check = subparsers.add_parser("check", help="Inspect upstream OCI digests via HEAD/GET")
     _add_common_flags(p_check)
+    _add_group_flag(p_check)
     p_check.add_argument("--workers", type=int, default=8, help="Concurrent registry workers")
     p_check.add_argument("--timeout", type=float, default=15.0, help="HTTP timeout in seconds")
     p_check.add_argument("--output", default="", help="Optional JSON report output file")
 
     p_plan = subparsers.add_parser("plan-contracts", help="Generate serialized certification plan")
     _add_common_flags(p_plan)
+    _add_group_flag(p_plan)
     p_plan.add_argument("--check-report", default="", help="Optional check JSON report path")
     p_plan.add_argument("--all", action="store_true", help="Include all manifest images")
     p_plan.add_argument(
@@ -287,6 +301,7 @@ def _configure_subcommands(subparsers: argparse._SubParsersAction[argparse.Argum
 
     p_lock = subparsers.add_parser("export-lock", help="Export deterministic fleet.lock.json")
     _add_common_flags(p_lock)
+    _add_group_flag(p_lock)
     p_lock.add_argument("--output", default=str(DEFAULT_LOCK_OUTPUT), help="Output lockfile path")
     p_lock.add_argument(
         "--cache-file", default=str(DEFAULT_CERT_CACHE), help="Certification cache path"

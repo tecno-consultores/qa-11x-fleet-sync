@@ -10,7 +10,8 @@
   "governanceDocs": {
     "CHANGELOG.md": "enabled",
     "TESTING.md": "enabled",
-    "SECURITY.md": "enabled"
+    "SECURITY.md": "enabled",
+    "ROADMAP.md": "enabled"
   },
   "ruleZeroEphemeralDocker": true,
   "roadmapPolicy": "living"

@@ -169,10 +169,11 @@ teardown() {
 
 @test "check propagates exit codes, supports --json/--manifest and passes optional DockerHub env" {
   run env DOCKERHUB_USERNAME="mock-user" DOCKERHUB_TOKEN="mock-token-123456" \
-    "${SCRIPT}" check --json --manifest "${REPO_ROOT}/fleet-manifest.json"
+    "${SCRIPT}" check --group qa-11x --json --manifest "${REPO_ROOT}/fleet-manifest.json"
   [ "${status}" -eq 0 ]
   grep -q -- '--read-only' "${MOCK_LOG}"
   grep -q -- '--cap-drop=ALL' "${MOCK_LOG}"
+  grep -q -- '--group qa-11x' "${MOCK_LOG}"
   grep -q -- '-e DOCKERHUB_USERNAME -e DOCKERHUB_TOKEN' "${MOCK_LOG}"
   ! grep -q 'mock-token-123456' "${MOCK_LOG}"
 
@@ -184,7 +185,7 @@ teardown() {
 }
 
 @test "verify-contracts handles empty drift plan, --only pass, and check hard failure" {
-  run env MOCK_EMPTY_PLAN=1 "${SCRIPT}" verify-contracts
+  run env MOCK_EMPTY_PLAN=1 "${SCRIPT}" verify-contracts --group qa-11x
   [ "${status}" -eq 0 ]
   [[ "${output}" == *"No candidate images require contract verification"* ]]
 
@@ -244,10 +245,11 @@ teardown() {
 
 @test "export-lock runs offline with --network none and supports --output/--json/--manifest" {
   out_file="${WORK_TMP}/dist/fleet.lock.json"
-  run "${SCRIPT}" export-lock --output "${out_file}" --manifest "${REPO_ROOT}/fleet-manifest.json" --json
+  run "${SCRIPT}" export-lock --group qa-11x --output "${out_file}" --manifest "${REPO_ROOT}/fleet-manifest.json" --json
   [ "${status}" -eq 0 ]
   [ -f "${out_file}" ]
   grep -q -- '--network none' "${MOCK_LOG}"
+  grep -q -- '--group qa-11x' "${MOCK_LOG}"
 
   mkdir -p "${FLEET_SYNC_CACHE_DIR}"
   run "${SCRIPT}" export-lock --output "${out_file}"

@@ -75,10 +75,20 @@ def test_cli_check_table_json_and_output(
 
     out_report = tmp_path / "check.json"
     rc_json = main(
-        ["check", "--manifest", str(manifest_path), "--json", "--output", str(out_report)]
+        [
+            "check",
+            "--manifest",
+            str(manifest_path),
+            "--group",
+            "qa-11x",
+            "--json",
+            "--output",
+            str(out_report),
+        ]
     )
     assert rc_json == 10
     parsed = json.loads(capsys.readouterr().out)
+    assert parsed["group"] == "qa-11x"
     assert parsed["summary"]["drift_stale"] == 1
     assert out_report.is_file()
 
@@ -226,7 +236,16 @@ def test_cli_plan_record_rotate_and_export_lock_flow(
     assert "Exported" in capsys.readouterr().out
     assert (
         main(
-            ["--json", "export-lock", "--manifest", str(manifest_path), "--output", str(lock_path)]
+            [
+                "--json",
+                "export-lock",
+                "--group",
+                "qa-11x",
+                "--manifest",
+                str(manifest_path),
+                "--output",
+                str(lock_path),
+            ]
         )
         == 0
     )

@@ -3,6 +3,8 @@
   "images": [
     {
       "id": "python-uv-3.15",
+      "group": "qa-11x",
+      "source_dir": "base-pyhton-uv",
       "repo": "sinfallas/base-python-uv",
       "tag": "3.15",
       "digest": "sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653",
@@ -29,27 +31,9 @@
       ]
     },
     {
-      "id": "python-poetry-3.15",
-      "repo": "sinfallas/base-python-poetry",
-      "tag": "3.15",
-      "digest": "sha256:322b2cfad64ac8ce3f71cd8287f83f8fdc5f531b9bc7d2593e7e7a62181dd504",
-      "required_platforms": [
-        "linux/amd64",
-        "linux/arm64"
-      ],
-      "require_non_root": true,
-      "trivy_gate": {
-        "max_high": 0,
-        "max_critical": 0
-      },
-      "runtime_probes": [
-        "python3 --version >/dev/null",
-        "poetry --version >/dev/null",
-        "pip --version >/dev/null"
-      ]
-    },
-    {
       "id": "node-ionic-26",
+      "group": "qa-11x",
+      "source_dir": "base-node-ionic",
       "repo": "sinfallas/base-node-ionic",
       "tag": "26",
       "digest": "sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9",
@@ -74,6 +58,8 @@
     },
     {
       "id": "php-composer-8.5",
+      "group": "qa-11x",
+      "source_dir": "basephpcomposer",
       "repo": "sinfallas/basephpcomposer",
       "tag": "8.5",
       "digest": "sha256:c883571ab1ce22a28a63af9f024a39c7d20939df7eb2db8bdb8b71d2965fbe57",
@@ -96,6 +82,8 @@
     },
     {
       "id": "bash-qa",
+      "group": "qa-11x",
+      "source_dir": "base-bash-qa",
       "repo": "sinfallas/base-bash-qa",
       "tag": "latest",
       "digest": "sha256:9aa9aff39303b33268917378585f1706cfec079a02aaabc6bf29c8df2cd5059d",
@@ -122,6 +110,8 @@
     },
     {
       "id": "karatelabs-2.1.4",
+      "group": "qa-11x",
+      "source_dir": "karate-labs-docker",
       "repo": "sinfallas/karatelabs",
       "tag": "2.1.4",
       "digest": "sha256:8b224c40e73342ace55800c91f50a5d325342911997ea99dbf8587bbc2d4bf9a",
@@ -141,6 +131,8 @@
     },
     {
       "id": "remote-graphify",
+      "group": "qa-11x",
+      "source_dir": "remote-graphify",
       "repo": "sinfallas/remote-graphify",
       "tag": "latest",
       "digest": "sha256:25519c837d7a772de97928565ea9765ad3b87230a7c2d5160dc3f87e6065692c",
@@ -164,6 +156,8 @@
     },
     {
       "id": "mobile-appium-26",
+      "group": "qa-11x",
+      "source_dir": "base-mobile-appium",
       "repo": "sinfallas/base-mobile-appium",
       "tag": "26",
       "digest": "sha256:f1ec0210c73ce52feac9c9f86efdcf24f1ff148ebdd5e0dd9e7867ad87469adc",
@@ -188,6 +182,8 @@
     },
     {
       "id": "dotnet-11",
+      "group": "qa-11x",
+      "source_dir": "base-dotnet",
       "repo": "sinfallas/base-dotnet",
       "tag": "11",
       "digest": "sha256:bd71d80f1e62c81a0044a17d8749a69438b06341fd63ed8c6cea5f2e5f18f26a",
@@ -210,6 +206,8 @@
     },
     {
       "id": "dotnet-10",
+      "group": "qa-11x",
+      "source_dir": "base-dotnet",
       "repo": "sinfallas/base-dotnet",
       "tag": "10",
       "digest": "sha256:8710b22e66e5e903ae16c02edcd143fa9c530fe4b3af2b31fb69fd4f7ee50a22",
@@ -232,6 +230,8 @@
     },
     {
       "id": "java-25",
+      "group": "qa-11x",
+      "source_dir": "base-java",
       "repo": "sinfallas/base-java",
       "tag": "25",
       "digest": "sha256:c61892c772a97cfd2bcb9e3ff4ab627167ae870f76bf1d0db0122fa21a16b25a",
@@ -253,6 +253,8 @@
     },
     {
       "id": "java-21",
+      "group": "qa-11x",
+      "source_dir": "base-java",
       "repo": "sinfallas/base-java",
       "tag": "21",
       "digest": "sha256:c706b94e2ea4737aa6b355c223dcfc92b49209ca18b851f18058402645d7a033",
@@ -274,6 +276,8 @@
     },
     {
       "id": "go-1.27",
+      "group": "qa-11x",
+      "source_dir": "base-go",
       "repo": "sinfallas/base-go",
       "tag": "1.27",
       "digest": "sha256:4cbfd914470942150c9d56413f95aab474273f674e97421da8be39f97e21ca94",
@@ -299,6 +303,8 @@
     },
     {
       "id": "go-1.26",
+      "group": "qa-11x",
+      "source_dir": "base-go",
       "repo": "sinfallas/base-go",
       "tag": "1.26",
       "digest": "sha256:5ab38763ff17a7b2377f67b081c05d89d0eee8372146d2de62bf0c2d77d805c8",
@@ -324,6 +330,8 @@
     },
     {
       "id": "flutter-3.50",
+      "group": "qa-11x",
+      "source_dir": "flutter-builder",
       "repo": "sinfallas/base-flutter",
       "tag": "3.50",
       "digest": "sha256:5372025650d3328ecc34e8fe6390244411fe30c63e5db8a681513ebff90e7785",
@@ -344,7 +352,54 @@
       ]
     },
     {
+      "id": "flutter-debug-3.50",
+      "group": "qa-11x",
+      "source_dir": "flutter-builder",
+      "repo": "sinfallas/flutter-debug",
+      "tag": "3.50",
+      "digest": "sha256:cf1717fcdba7981c6c211bced70eb168bb8e1e746d68c7424a82b850555e1193",
+      "required_platforms": [
+        "linux/amd64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "flutter --version --suppress-analytics >/dev/null",
+        "dart --version >/dev/null 2>&1",
+        "adb version >/dev/null",
+        "java -version >/dev/null 2>&1",
+        "command -v lsusb >/dev/null"
+      ]
+    },
+    {
+      "id": "flutter-builder",
+      "group": "qa-11x",
+      "source_dir": "flutter-builder",
+      "repo": "sinfallas/flutter-builder",
+      "tag": "latest",
+      "digest": "sha256:8448960f6e56d5779921ec720e19fb7cabc47387d9729d694eb99926779b4319",
+      "required_platforms": [
+        "linux/amd64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "flutter --version --suppress-analytics >/dev/null",
+        "java -version >/dev/null 2>&1",
+        "gradle --version >/dev/null",
+        "fastlane --version >/dev/null"
+      ]
+    },
+    {
       "id": "rust-stable",
+      "group": "qa-11x",
+      "source_dir": "base-rust",
       "repo": "sinfallas/base-rust",
       "tag": "stable",
       "digest": "sha256:fae4cb147fb81f50b771a59489153ca40ed5fd9c389ab44a51c70e100a1389a9",
@@ -371,6 +426,7 @@
     },
     {
       "id": "alpine-3.21",
+      "group": "third-party",
       "repo": "alpine",
       "tag": "3.21",
       "digest": "sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
@@ -389,6 +445,7 @@
     },
     {
       "id": "trivy-0.76.2",
+      "group": "third-party",
       "repo": "aquasec/trivy",
       "tag": "0.76.2",
       "digest": "sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb",
@@ -407,6 +464,7 @@
     },
     {
       "id": "keydb-6.3.4",
+      "group": "third-party",
       "repo": "eqalpha/keydb",
       "tag": "latest",
       "digest": "sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac",
@@ -425,6 +483,7 @@
     },
     {
       "id": "pumba-0.10.1",
+      "group": "third-party",
       "repo": "gaiaadm/pumba",
       "tag": "0.10.1",
       "digest": "sha256:07f89803f5ce89d2ae0bf0b67d0fc3e094324626afd2e2402bcd9dc62ff409f5",
@@ -441,6 +500,7 @@
     },
     {
       "id": "iproute2",
+      "group": "third-party",
       "repo": "gaiadocker/iproute2",
       "tag": "latest",
       "digest": "sha256:d0cd5819fbeaf2e7501dcb223bb5bad4fda7c1e76ff9877baba6e559c70b6d1e",
@@ -458,6 +518,7 @@
     },
     {
       "id": "k6-2.4.0",
+      "group": "third-party",
       "repo": "grafana/k6",
       "tag": "2.4.0",
       "digest": "sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276",
@@ -476,6 +537,7 @@
     },
     {
       "id": "codeql-container",
+      "group": "third-party",
       "repo": "mcr.microsoft.com/cstsectools/codeql-container",
       "tag": "latest",
       "digest": "sha256:0fd52101e30652e0998be85f6e09ac59534c6f40cebb670acd77b78869c45bc2",
@@ -493,6 +555,7 @@
     },
     {
       "id": "playwright-1.65.2",
+      "group": "third-party",
       "repo": "mcr.microsoft.com/playwright",
       "tag": "v1.65.2-noble",
       "digest": "sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5",
@@ -513,6 +576,7 @@
     },
     {
       "id": "nginx-unprivileged-1.27",
+      "group": "third-party",
       "repo": "nginxinc/nginx-unprivileged",
       "tag": "1.27-alpine",
       "digest": "sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0",
@@ -531,6 +595,7 @@
     },
     {
       "id": "nginx-exporter-1.3.0",
+      "group": "third-party",
       "repo": "nginx/nginx-prometheus-exporter",
       "tag": "1.3.0",
       "digest": "sha256:6477cf3bddc4e042d3496856fb2e8e382301bac47fb18cb83924389717261cb1",
@@ -547,6 +612,7 @@
     },
     {
       "id": "postgres-17-alpine",
+      "group": "third-party",
       "repo": "postgres",
       "tag": "17-alpine",
       "digest": "sha256:d3244e8ce3f165ee3c93d9c4a4b1d0fe48b3a89e2287b717fdcbbde92d405065",
@@ -565,6 +631,7 @@
     },
     {
       "id": "prometheus-2.55.1",
+      "group": "third-party",
       "repo": "prom/prometheus",
       "tag": "v2.55.1",
       "digest": "sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3",
@@ -583,6 +650,7 @@
     },
     {
       "id": "pushgateway-1.10.0",
+      "group": "third-party",
       "repo": "prom/pushgateway",
       "tag": "v1.10.0",
       "digest": "sha256:7a4d0696a24ef4e8bad62bee5656855a0aff2f26416d8cb32009dc28d6263604",
@@ -601,6 +669,7 @@
     },
     {
       "id": "actionlint-1.7.7",
+      "group": "third-party",
       "repo": "rhysd/actionlint",
       "tag": "1.7.7",
       "digest": "sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9",
@@ -619,6 +688,7 @@
     },
     {
       "id": "semgrep-1.119.0",
+      "group": "third-party",
       "repo": "semgrep/semgrep",
       "tag": "1.119.0",
       "digest": "sha256:f552de9f1ad268552aaea0487a9c1694eb08071b01ff3e51fbdb02420ce828a6",
@@ -637,6 +707,7 @@
     },
     {
       "id": "zap-stable-2.15.0",
+      "group": "third-party",
       "repo": "zaproxy/zap-stable",
       "tag": "2.15.0",
       "digest": "sha256:8dc78e39fafc3281ac2cf54eab05c3ea02721a1ea58f1c135f981a57f4e218b1",

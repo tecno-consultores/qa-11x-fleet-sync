@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 SCHEMA_VERSION = "1.0"
+VALID_IMAGE_GROUPS: frozenset[str] = frozenset({"qa-11x", "third-party"})
 DEFAULT_SKIP_PATHS: tuple[str, ...] = (
     "CHANGELOG.md",
     "CHANGELOG.es.md",
@@ -57,6 +58,8 @@ class ImageSpec:
     trivy_gate: TrivyGate
     short_prefix_patterns: tuple[str, ...] = ()
     runtime_probes: tuple[str, ...] = ()
+    group: str = "qa-11x"
+    source_dir: str | None = None
 
     @property
     def tag_ref(self) -> str:
@@ -80,6 +83,21 @@ class FleetManifest:
     def by_id(self) -> dict[str, ImageSpec]:
         """Return a mapping from image ID to ImageSpec."""
         return {img.id: img for img in self.images}
+
+    def filter_group(self, group: str | None) -> FleetManifest:
+        """Return a sub-manifest filtered to a single validated group."""
+        if group is None:
+            return self
+        if group not in VALID_IMAGE_GROUPS:
+            raise ManifestError(f"Unknown image group: {group!r}")
+        filtered = tuple(filter(lambda img: img.group == group, self.images))
+        if not filtered:
+            raise ManifestError(f"No images found for group: {group!r}")
+        return FleetManifest(
+            schema_version=self.schema_version,
+            images=filtered,
+            skip_paths=self.skip_paths,
+        )
 
 
 def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -174,6 +192,20 @@ def _parse_probes(raw: Any, image_id: str) -> tuple[str, ...]:
     return tuple(_require_non_empty_probe(item, image_id) for item in raw)
 
 
+def _parse_group(raw: Any, repo: str, image_id: str) -> str:
+    if raw is None:
+        return "qa-11x" if repo.startswith("sinfallas/") else "third-party"
+    if not isinstance(raw, str) or raw not in VALID_IMAGE_GROUPS:
+        raise ManifestError(f"Invalid images[{image_id}].group: {raw!r}")
+    return raw
+
+
+def _parse_source_dir(raw: Any, image_id: str) -> str | None:
+    if raw is None:
+        return None
+    return _require_pattern(raw, _ID_RE, f"images[{image_id}].source_dir")
+
+
 def _parse_image_entry(raw: Any, index: int) -> ImageSpec:
     entry = _require_mapping(raw, f"images[{index}]")
     img_id = _require_pattern(entry.get("id"), _ID_RE, f"images[{index}].id")
@@ -193,6 +225,8 @@ def _parse_image_entry(raw: Any, index: int) -> ImageSpec:
         trivy_gate=_parse_trivy_gate(entry.get("trivy_gate"), img_id),
         short_prefix_patterns=_parse_short_prefixes(entry.get("short_prefix_patterns"), img_id),
         runtime_probes=_parse_probes(entry.get("runtime_probes"), img_id),
+        group=_parse_group(entry.get("group"), repo, img_id),
+        source_dir=_parse_source_dir(entry.get("source_dir"), img_id),
     )
 
 
@@ -265,6 +299,7 @@ def compute_manifest_sha256(path: Path) -> str:
 def _serialize_image_spec(spec: ImageSpec) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "id": spec.id,
+        "group": spec.group,
         "repo": spec.repo,
         "tag": spec.tag,
         "digest": spec.digest,
@@ -275,6 +310,8 @@ def _serialize_image_spec(spec: ImageSpec) -> dict[str, Any]:
             "max_critical": spec.trivy_gate.max_critical,
         },
     }
+    if spec.source_dir is not None:
+        payload["source_dir"] = spec.source_dir
     if spec.short_prefix_patterns:
         payload["short_prefix_patterns"] = list(spec.short_prefix_patterns)
     payload["runtime_probes"] = list(spec.runtime_probes)

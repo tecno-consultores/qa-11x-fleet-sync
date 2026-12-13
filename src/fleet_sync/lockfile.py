@@ -65,14 +65,18 @@ def _is_spec_certified(spec: ImageSpec, cert: CertificationReport | None) -> boo
 
 
 def _serialize_lock_image(spec: ImageSpec, cert: CertificationReport | None) -> dict[str, Any]:
-    return {
+    entry: dict[str, Any] = {
         "id": spec.id,
+        "group": spec.group,
         "repo": spec.repo,
         "tag": spec.tag,
         "digest": spec.digest,
         "platforms": sorted(spec.required_platforms),
         "certified": _is_spec_certified(spec, cert),
     }
+    if spec.source_dir is not None:
+        entry["source_dir"] = spec.source_dir
+    return entry
 
 
 def build_lockfile_payload(
@@ -94,11 +98,12 @@ def export_lockfile(
     manifest_path: Path,
     output_path: Path,
     cache_path: Path = DEFAULT_CERT_CACHE,
+    group: str | None = None,
 ) -> LockfileExportResult:
     """Export deterministic fleet.lock.json atomically and return its SHA-256."""
     if "\x00" in str(output_path):
         raise ManifestError("Invalid output path containing NUL byte")
-    manifest = load_manifest(manifest_path)
+    manifest = load_manifest(manifest_path).filter_group(group)
     manifest_sha = compute_manifest_sha256(manifest_path)
     cert = _try_load_certification(cache_path, manifest_sha)
     payload = build_lockfile_payload(manifest, manifest_sha, cert)

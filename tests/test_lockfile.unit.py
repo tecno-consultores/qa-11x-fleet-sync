@@ -38,6 +38,8 @@ def _write_manifest(path: Path) -> None:
                 required_platforms=("linux/arm64", "linux/amd64"),
                 require_non_root=True,
                 trivy_gate=TrivyGate(),
+                group="qa-11x",
+                source_dir="base-rust",
             ),
             ImageSpec(
                 id="a-img",
@@ -47,6 +49,7 @@ def _write_manifest(path: Path) -> None:
                 required_platforms=("linux/amd64",),
                 require_non_root=False,
                 trivy_gate=TrivyGate(),
+                group="third-party",
             ),
         ),
         skip_paths=(),
@@ -96,6 +99,10 @@ def test_export_lockfile_deterministic_with_and_without_cert(tmp_path: Path) -> 
     cert_data = json.loads(out_path.read_text(encoding="utf-8"))
     assert cert_data["images"][0]["certified"] is True
     assert cert_data["images"][1]["certified"] is False
+    assert cert_data["images"][1]["source_dir"] == "base-rust"
+
+    qa_only = export_lockfile(manifest_path, out_path, cache_path=cache_path, group="qa-11x")
+    assert qa_only.image_count == 1
 
 
 def test_export_lockfile_rejects_nul_byte(tmp_path: Path) -> None:

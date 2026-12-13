@@ -48,16 +48,33 @@ def _sample_manifest_dict() -> dict[str, Any]:
     }
 
 
-def test_real_fleet_manifest_has_32_valid_entries() -> None:
+def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
     manifest_path = Path("fleet-manifest.json")
     manifest = load_manifest(manifest_path)
     assert manifest.schema_version == "1.0"
-    assert len(manifest.images) == 32
-    sinfallas_imgs = [img for img in manifest.images if img.repo.startswith("sinfallas/")]
-    third_party = [img for img in manifest.images if not img.repo.startswith("sinfallas/")]
-    assert len(sinfallas_imgs) == 16
-    assert len(third_party) == 16
+    assert len(manifest.images) == 33
+    qa_11x = manifest.filter_group("qa-11x")
+    third_party = manifest.filter_group("third-party")
+    assert len(qa_11x.images) == 17
+    assert len(third_party.images) == 16
+    assert {img.source_dir for img in qa_11x.images} == {
+        "base-bash-qa",
+        "base-dotnet",
+        "base-go",
+        "base-java",
+        "base-mobile-appium",
+        "base-node-ionic",
+        "basephpcomposer",
+        "base-pyhton-uv",
+        "base-rust",
+        "flutter-builder",
+        "karate-labs-docker",
+        "remote-graphify",
+    }
     by_id = manifest.by_id()
+    assert "python-poetry-3.15" not in by_id
+    assert "flutter-debug-3.50" in by_id
+    assert "flutter-builder" in by_id
     assert "@sha256:9aa9aff3..." in by_id["bash-qa"].short_prefix_patterns
     assert any("BLOQUEO" in p for p in by_id["node-ionic-26"].runtime_probes)
     assert any("opentelemetry-sdk" in p for p in by_id["python-uv-3.15"].runtime_probes)
@@ -99,8 +116,15 @@ def test_default_skip_paths_and_optional_fields() -> None:
     manifest = parse_manifest_data(data)
     assert manifest.skip_paths == DEFAULT_SKIP_PATHS
     assert manifest.images[0].require_non_root is True
+    assert manifest.images[0].group == "third-party"
+    assert manifest.images[0].source_dir is None
     assert manifest.images[0].runtime_probes == ()
     assert manifest.images[0].short_prefix_patterns == ()
+    assert manifest.filter_group(None) == manifest
+    with pytest.raises(ManifestError, match="Unknown image group"):
+        manifest.filter_group("invalid")
+    with pytest.raises(ManifestError, match="No images found for group"):
+        manifest.filter_group("qa-11x")
 
 
 @pytest.mark.parametrize(
@@ -109,6 +133,8 @@ def test_default_skip_paths_and_optional_fields() -> None:
         (lambda d: d.update({"schema_version": "2.0"}), "Unsupported schema_version"),
         (lambda d: d.update({"images": []}), "non-empty list"),
         (lambda d: d["images"][0].update({"id": "bad id!"}), "Invalid images"),
+        (lambda d: d["images"][0].update({"group": "unknown"}), "group"),
+        (lambda d: d["images"][0].update({"source_dir": "../escape"}), "source_dir"),
         (lambda d: d["images"][0].update({"repo": ""}), "repo"),
         (lambda d: d["images"][0].update({"tag": ""}), "tag"),
         (lambda d: d["images"][0].update({"digest": "sha256:1234"}), "Invalid images"),

@@ -7,6 +7,13 @@ All notable changes to **qa-11x-fleet-sync** are documented in this file (Keep a
 
 ## [Unreleased]
 
+### Added
+- Bilingual Living Roadmap ([`ROADMAP.md`](ROADMAP.md) and [`ROADMAP.es.md`](ROADMAP.es.md)) tracking milestones from `v0.2.0` through `v1.0.0`.
+- First-party vs third-party catalog grouping (`"group": "qa-11x" | "third-party"`), `"source_dir"` provenance linking every `qa-11x` image to its `docker-qa/` repository, and `--group` filtering across `check`, `plan-contracts`, `verify-contracts`, and `export-lock`.
+
+### Changed
+- Aligned `fleet-manifest.json` with the 12 active `docker-qa` source repositories (`17` `qa-11x` entries including `sinfallas/flutter-debug:3.50` and `sinfallas/flutter-builder:latest`, retiring `sinfallas/base-python-poetry:3.15`) plus `16` `third-party` sidecars (`33` entries total).
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

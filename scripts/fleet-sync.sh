@@ -22,11 +22,11 @@ usage() {
 Usage: ./scripts/fleet-sync.sh <command> [options]
 
 Commands:
-  check [--json] [--manifest <path>]
+  check [--group qa-11x|third-party] [--json] [--manifest <path>]
       Inspect upstream OCI digests via HEAD/GET without pulling images.
       Exit codes: 0=OK, 10=DRIFT_STALE, 20=BROKEN_404|ARCH_MISMATCH|ERROR.
 
-  verify-contracts [--all | --only <id>] [--manifest <path>]
+  verify-contracts [--group qa-11x|third-party] [--all | --only <id>] [--manifest <path>]
       Pull changed candidates and certify sequentially (1 container at a time):
       non-root UID execution, declarative runtime probes, and Trivy gate.
 
@@ -34,7 +34,7 @@ Commands:
       Preview (--dry-run, :ro) or atomically apply (--apply, certified only)
       @sha256 digest rotations offline (--network none).
 
-  export-lock [--output dist/fleet.lock.json] [--manifest <path>] [--json]
+  export-lock [--group qa-11x|third-party] [--output dist/fleet.lock.json] [--manifest <path>] [--json]
       Generate deterministic fleet.lock.json offline (--network none).
 
   --version | -V    Show tool version.
@@ -104,6 +104,11 @@ cmd_check() {
       --json)
         extra_flags+=(--json)
         shift
+        ;;
+      --group)
+        [ "$#" -ge 2 ] || die "--group requires a group name"
+        extra_flags+=(--group "$2")
+        shift 2
         ;;
       --manifest)
         [ "$#" -ge 2 ] || die "--manifest requires a file path"
@@ -220,12 +225,18 @@ run_single_candidate() {
 cmd_verify_contracts() {
   local manifest="${REPO_ROOT}/fleet-manifest.json"
   local select_all=0
+  local group_args=()
   local only_ids=()
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --all)
         select_all=1
         shift
+        ;;
+      --group)
+        [ "$#" -ge 2 ] || die "--group requires a group name"
+        group_args=(--group "$2")
+        shift 2
         ;;
       --only)
         [ "$#" -ge 2 ] || die "--only requires an image id"
@@ -251,7 +262,7 @@ cmd_verify_contracts() {
   # shellcheck disable=SC2064
   trap "rm -rf '${work_dir}'" EXIT INT TERM
 
-  local plan_args=(--manifest /config/fleet-manifest.json --emit-dir /work/jobs)
+  local plan_args=(--manifest /config/fleet-manifest.json --emit-dir /work/jobs ${group_args[@]+"${group_args[@]}"})
   if [ "${select_all}" -eq 1 ]; then
     plan_args+=(--all)
   elif [ "${#only_ids[@]}" -gt 0 ]; then
@@ -265,7 +276,7 @@ cmd_verify_contracts() {
       -v "${abs_manifest}:/config/fleet-manifest.json:ro" \
       -v "${work_dir}:/work:rw" \
       "${PY_IMG}" \
-      python3 -m fleet_sync check --manifest /config/fleet-manifest.json --json --output /work/check.json >/dev/null || check_rc=$?
+      python3 -m fleet_sync check --manifest /config/fleet-manifest.json ${group_args[@]+"${group_args[@]}"} --json --output /work/check.json >/dev/null || check_rc=$?
     if [ "${check_rc}" -ne 0 ] && [ "${check_rc}" -ne 10 ] && [ "${check_rc}" -ne 20 ]; then
       die "OCI check failed before contract verification (exit ${check_rc})"
     fi
@@ -383,8 +394,14 @@ cmd_export_lock() {
   local manifest="${REPO_ROOT}/fleet-manifest.json"
   local output="${REPO_ROOT}/dist/fleet.lock.json"
   local json_mode=0
+  local group_args=()
   while [ "$#" -gt 0 ]; do
     case "$1" in
+      --group)
+        [ "$#" -ge 2 ] || die "--group requires a group name"
+        group_args=(--group "$2")
+        shift 2
+        ;;
       --output)
         [ "$#" -ge 2 ] || die "--output requires a file path"
         output="$2"
@@ -412,7 +429,7 @@ cmd_export_lock() {
   out_base="$(basename "${output}")"
 
   local mount_args=(-v "${abs_manifest}:/config/fleet-manifest.json:ro" -v "${out_dir}:/out:rw")
-  local cli_args=(export-lock --manifest /config/fleet-manifest.json --output "/out/${out_base}")
+  local cli_args=(export-lock --manifest /config/fleet-manifest.json --output "/out/${out_base}" ${group_args[@]+"${group_args[@]}"})
   local cache_dir="${FLEET_SYNC_CACHE_DIR:-${REPO_ROOT}/.agents/.cache}"
   if [ -d "${cache_dir}" ]; then
     mount_args+=(-v "${cache_dir}:/cert-cache:ro")
