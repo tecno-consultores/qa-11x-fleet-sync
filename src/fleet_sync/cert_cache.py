@@ -23,6 +23,18 @@ from fleet_sync.manifest import (
 CERT_SCHEMA_VERSION = "1.0"
 DEFAULT_CERT_CACHE = Path(".agents/.cache/fleet-certification.json")
 DEFAULT_CERT_MAX_AGE_SECONDS = 86400
+XDG_CACHE_APP_DIR = "qa-11x-fleet-sync"
+CERT_CACHE_FILENAME = "fleet-certification.json"
+
+
+def resolve_default_cert_cache() -> Path:
+    """Resolve default certification cache path honoring FLEET_SYNC_CACHE_DIR and XDG."""
+    explicit_dir = os.environ.get("FLEET_SYNC_CACHE_DIR", "").strip()
+    if explicit_dir:
+        return Path(explicit_dir) / CERT_CACHE_FILENAME
+    xdg_home = os.environ.get("XDG_CACHE_HOME", "").strip()
+    cache_root = Path(xdg_home) if xdg_home else Path.home() / ".cache"
+    return cache_root / XDG_CACHE_APP_DIR / CERT_CACHE_FILENAME
 
 
 class ContractError(ValueError):
@@ -82,13 +94,26 @@ def compute_results_sha256(results: dict[str, ImageCertification]) -> str:
     return f"sha256:{hashlib.sha256(canonical).hexdigest()}"
 
 
+def _write_report_payload(cache_path: Path, report: CertificationReport) -> None:
+    payload = {
+        "schema_version": report.schema_version,
+        "certified_at": report.certified_at,
+        "manifest_sha256": report.manifest_sha256,
+        "summary_sha256": report.summary_sha256,
+        "results": {k: v.to_dict() for k, v in report.results.items()},
+    }
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(cache_path.parent, 0o700)
+    write_text_atomic(cache_path, json.dumps(payload, indent=2) + "\n", mode=0o600)
+
+
 def write_certification_report(
     cache_path: Path,
     manifest_sha256: str,
     certifications: list[ImageCertification],
     certified_at: datetime | None = None,
 ) -> CertificationReport:
-    """Persist certified results atomically to .agents/.cache/fleet-certification.json."""
+    """Persist certified results atomically to the certification cache file."""
     ts = (certified_at or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     results_map = {item.id: item for item in sorted(certifications, key=lambda c: c.id)}
     summary = compute_results_sha256(results_map)
@@ -99,17 +124,28 @@ def write_certification_report(
         summary_sha256=summary,
         results=results_map,
     )
-    payload = {
-        "schema_version": report.schema_version,
-        "certified_at": report.certified_at,
-        "manifest_sha256": report.manifest_sha256,
-        "summary_sha256": report.summary_sha256,
-        "results": {k: v.to_dict() for k, v in results_map.items()},
-    }
-    cache_path.parent.mkdir(parents=True, exist_ok=True)
-    os.chmod(cache_path.parent, 0o700)
-    write_text_atomic(cache_path, json.dumps(payload, indent=2) + "\n", mode=0o600)
+    _write_report_payload(cache_path, report)
     return report
+
+
+def reanchor_certification_manifest(
+    cache_path: Path,
+    report: CertificationReport,
+    new_manifest_sha256: str,
+) -> CertificationReport:
+    """Atomically re-anchor manifest_sha256 in a verified certification cache (R2)."""
+    validated_sha = validate_digest(new_manifest_sha256, "manifest_sha256")
+    if report.summary_sha256 != compute_results_sha256(report.results):
+        raise ContractError("Refusing to re-anchor certification with invalid summary_sha256")
+    reanchored = CertificationReport(
+        schema_version=report.schema_version,
+        certified_at=report.certified_at,
+        manifest_sha256=validated_sha,
+        summary_sha256=report.summary_sha256,
+        results=report.results,
+    )
+    _write_report_payload(cache_path, reanchored)
+    return reanchored
 
 
 def _parse_cert_entry(image_id: str, raw: Any) -> ImageCertification:

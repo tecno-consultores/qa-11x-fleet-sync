@@ -26,6 +26,8 @@ htmlcov/
 /dist/
 *.egg-info/
 .trivycache/
+mutants/
+.mutmut-cache
 .env
 .env.*
 !.env.example

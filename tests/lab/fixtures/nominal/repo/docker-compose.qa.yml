@@ -1,0 +1,5 @@
+services:
+  qa-bash:
+    image: sinfallas/base-bash-qa@sha256:99999999aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  qa-python:
+    image: sinfallas/base-python-uv:3.15@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc

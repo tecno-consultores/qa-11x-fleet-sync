@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "images": [
+    {
+      "id": "bash-qa",
+      "group": "qa-11x",
+      "source_dir": "base-bash-qa",
+      "repo": "sinfallas/base-bash-qa",
+      "tag": "latest",
+      "digest": "sha256:99999999aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "short_prefix_patterns": [
+        "@sha256:99999999..."
+      ],
+      "runtime_probes": [
+        "bats --version >/dev/null"
+      ]
+    },
+    {
+      "id": "alpine-3.21",
+      "group": "third-party",
+      "repo": "alpine",
+      "tag": "3.21",
+      "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "required_platforms": [
+        "linux/amd64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": []
+    }
+  ],
+  "skip_paths": [
+    "CHANGELOG.md",
+    "graphify-out/**"
+  ]
+}

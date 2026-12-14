@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 # Rule Zero Makefile — 100% ephemeral non-root Docker execution.
 
-.PHONY: help qa-lint qa-unit qa-bats qa-all qa-clean clean
+.PHONY: help qa-lint qa-unit qa-bats qa-lab qa-mutation qa-all qa-clean clean
 
 COMPOSE_FILE ?= docker-compose.qa.yml
 PROJECT_DIR ?= $(CURDIR)
@@ -15,9 +15,11 @@ help:
 	@echo "qa-11x-fleet-sync (Rule Zero Docker QA):"
 	@echo "  make qa-lint   - Ruff (CC<=5), mypy --strict, Radon, Bandit, ShellCheck, shfmt, mode 100755"
 	@echo "  make qa-unit   - Pytest (>=95% line+branch cov) + BATS/kcov (>=95%)"
-	@echo "  make qa-bats   - BATS-core + rootless kcov (>=95% cov)"
-	@echo "  make qa-all    - Full local QA verification (qa-lint + qa-unit)"
-	@echo "  make qa-clean  - Remove Level-1 technical caches (preserves reports and Docker images)"
+	@echo "  make qa-bats     - BATS-core + rootless kcov (>=95% cov)"
+	@echo "  make qa-lab      - Embedded offline laboratory (trimodal + mutants, <60s, Zero-Footprint)"
+	@echo "  make qa-mutation - Offline mutmut mutation testing (MSI >= 80%)"
+	@echo "  make qa-all      - Full local QA verification (qa-lint + qa-unit)"
+	@echo "  make qa-clean    - Remove Level-1 technical caches (preserves reports and Docker images)"
 
 qa-lint:
 	@echo "🔍 [qa-lint] Python (ruff, mypy --strict, radon CC<=5, bandit) en Docker efímero..."
@@ -69,9 +71,30 @@ qa-unit:
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" qa-python \
 		pytest --cov=src/fleet_sync --cov-branch --cov-fail-under=95 \
 		--cov-report=term-missing --cov-report=xml:/app/.agents/.cache/coverage/python.xml \
-		tests/ -q
+		--ignore=tests/lab tests/ -q
 	@$(MAKE) --no-print-directory qa-bats
 	@echo "✅ [qa-unit] Python + Bash suites certificadas."
+
+qa-lab:
+	@echo "🧪 [qa-lab] Laboratorio embebido offline (trimodal + mutantes, < 60s, Zero-Footprint)..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" qa-python \
+		python3 tests/lab/verify_lab.py
+	@echo "✅ [qa-lab] Laboratorio embebido offline certificado (Zero-Footprint)."
+
+qa-mutation:
+	@echo "👽 [qa-mutation] Pruebas de mutación offline (mutmut, MSI >= 80%) en Docker efímero..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e PYTHONPATH="" -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 qa-python bash -euo pipefail -c '\
+		work="/tmp/mutmut-work"; \
+		rm -rf "$$work" && mkdir -p "$$work"; \
+		cp pyproject.toml fleet-manifest.json .qa-11x.json "$$work/"; \
+		cp -r architecture src tests "$$work/"; \
+		rm -rf "$$work/tests/bats" "$$work/tests/lab"; \
+		cd "$$work"; \
+		mutmut run || true; \
+		res_file="/tmp/mutmut-results.txt"; \
+		(mutmut results --all true >"$$res_file" 2>&1 || mutmut results >"$$res_file" 2>&1); \
+		python3 -c "import re, sys; raw = sys.stdin.read(); keys = (\"killed\", \"survived\", \"timeout\", \"suspicious\", \"skipped\", \"not checked\", \"caught by type check\", \"no tests\"); alias = {\"not checked\": \"not_checked\", \"not_checked\": \"not_checked\", \"caught by type check\": \"killed\", \"no tests\": \"survived\"}; c = {\"killed\": 0, \"survived\": 0, \"timeout\": 0, \"suspicious\": 0, \"skipped\": 0, \"not_checked\": 0}; [c.__setitem__(alias.get(k, k), c[alias.get(k, k)] + 1) for ln in raw.splitlines() for k in (next((x for x in keys if ln.strip().lower().endswith(\": \" + x) or ln.strip().lower().endswith(\" \" + x)), None),) if k]; sum(c.values()) == 0 and [c.__setitem__(alias.get(k, k), c[alias.get(k, k)] + int(m.group(1))) for k in keys for m in re.finditer(r\"^\s*\" + re.escape(k) + r\"\s*:\s*(\d+)\s*(?:\r?\n|\Z)\", raw, re.I | re.M)]; k, sv, sp, to = c[\"killed\"], c[\"survived\"], c[\"suspicious\"], c[\"timeout\"]; ev = k + sv + sp; ev <= 0 and sys.exit(\"0 evaluable mutants\"); msi = (k / ev) * 100.0; tag = \"PASS\" if msi >= 80.0 else \"FAIL\"; print(f\"[qa-mutation] {tag} MSI={msi:.2f}% (min=80.0% | killed={k}, survived={sv}, suspicious={sp}, timeout={to})\"); sys.exit(0 if msi >= 80.0 else 1)" <"$$res_file"'
+	@echo "✅ [qa-mutation] Compuerta de mutación >= 80% MSI certificada."
 
 qa-all: qa-lint qa-unit
 	@echo "✅ [qa-all] Suite completa QA-11X certificada."
@@ -82,7 +105,7 @@ qa-clean:
 		--cpus=1 --memory=256m --pids-limit=64 \
 		-u "$(QA_UID):$(QA_GID)" -e HOME=/tmp \
 		-v "$(PROJECT_DIR):/work" -w /work "$(ALPINE_IMG)" \
-		sh -c 'rm -rf .pytest_cache .mypy_cache .ruff_cache .coverage .coverage.* .trivycache src/fleet_sync/__pycache__ tests/__pycache__ 2>/dev/null || true'
+		sh -c 'rm -rf .pytest_cache .mypy_cache .ruff_cache .coverage .coverage.* .trivycache mutants .mutmut-cache src/fleet_sync/__pycache__ tests/__pycache__ tests/lab/__pycache__ 2>/dev/null || true'
 	@echo "🧹 [qa-clean] Cachés técnicas Nivel-1 eliminadas."
 
 clean: qa-clean

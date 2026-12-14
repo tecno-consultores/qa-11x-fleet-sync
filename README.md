@@ -3,12 +3,21 @@
 
 # `qa-11x-fleet-sync`
 
+> 🌐 **Language:** **English (Canonical)** · [🇪🇸 Leer en Español](README.es.md)
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-46b074.svg)](LICENSE)
+[![Tier: Enterprise](https://img.shields.io/badge/QA--11X-Enterprise-22d3ee.svg)](.qa-11x.json)
 [![Python 3.15 stdlib](https://img.shields.io/badge/Python-3.15_stdlib-22d3ee.svg)](pyproject.toml)
 [![Rule Zero Docker](https://img.shields.io/badge/Execution-Rule_Zero_Docker-0ea5e9.svg)](#rule-zero--local-sovereignty)
-[![QA-11X Ecosystem](https://img.shields.io/badge/Ecosystem-QA--11X-46b074.svg)](https://github.com/tecno-consultores/qa-11x)
+[![QA-11X Ecosystem](https://img.shields.io/badge/Ecosystem-QA--11X-46b074.svg)](https://github.com/tecno-consultores/qa-11x-ecosystem)
 
 **Local-first OCI digest verifier, runtime contract certifier, and atomic `@sha256:` rotator for the [QA-11X](https://github.com/tecno-consultores/qa-11x) Docker container fleet.**
+
+> **Standalone Tool Usage Model (Important):**
+> - **Install/Clone Separately:** Clone `qa-11x-fleet-sync` outside your application repositories (or install the optional `Architecture: all` `.deb` package planned in `v0.3.0`). **Never vendor or copy this tool into target user repositories.**
+> - **Zero PyPI & Zero Circular Base-Image Baking:** Pure Python 3.15 stdlib (`dependencies = []`, zero PyPI package). It is **never baked into `sinfallas/base-python-uv:3.15`** to prevent a circular dependency with the base image it audits.
+> - **External Target Execution:** Invoke from your standalone checkout (or `/usr/bin/qa-11x-fleet-sync` via `readlink -f`) pointing at external repositories and optional external manifests:
+>   `./scripts/fleet-sync.sh <check|verify-contracts|rotate|export-lock> [--manifest <path>] [--repo <path>]`
 
 `qa-11x-fleet-sync` prevents cold-runner `404 not found` pull failures and silent runtime regressions across multi-repo QA-11X workspaces (`qa-11x`, `qa-11x-lab`, `qa-11x-website`, and consumer repositories) whenever base images (`sinfallas/*`) or third-party sidecars are rebuilt.
 
@@ -21,16 +30,17 @@ Pinning Docker images by multi-arch OCI digest (`@sha256:...`) is mandatory for 
 1. **Retired Digests (`404 Not Found`):** Cached local images mask upstream manifest deletion until a cold CI runner or clean workstation fails to pull.
 2. **Breaking Runtime Drift:** Hardened image rebuilds can change embedded toolchains (for example, blocking `npm`/`npx` in favor of `pnpm`, or bumping `opentelemetry-sdk` inside Python base images).
 
-`qa-11x-fleet-sync` enforces a strict **Check → Verify Contracts → Rotate** local workflow so a digest is **never** promoted unless its multi-arch platforms, runtime probes, and Trivy security gate (`HIGH/CRITICAL = 0`) all pass first.
+`qa-11x-fleet-sync` enforces a strict **Check → Verify Contracts → Rotate → Export Lock** local workflow so a digest is **never** promoted unless its multi-arch platforms, runtime probes, and Trivy security gate (`HIGH/CRITICAL = 0`) all pass first.
 
 ---
 
 ## Rule Zero & Local Sovereignty
 
-- **100% Local Control (`QA-GIT-GATE-01`):** No remote deployment Actions, no automated PR bots, and no automatic `git push`. GitHub Actions (when enabled) runs read-only tests exclusively. Every rotation, commit, and push stays under explicit local operator control.
+- **100% Local Control (`QA-GIT-GATE-01`):** No remote deployment Actions, no automated PR bots, and no automatic `git push`. GitHub Actions runs strictly read-only verification (`permissions: contents: read`, `persist-credentials: false`, SHA-40 pinned actions). Every rotation, commit, and push stays under explicit local operator control.
 - **Zero Host Pollution (`Rule Zero`):** Requires only Docker Engine on the host (no host Python, `pip`, `node`, or `make`).
-- **Zero `docker.sock` Mounting:** `check` and `rotate` run inside ephemeral `--cap-drop=ALL --read-only` containers; `verify-contracts` is orchestrated from the host shell wrapper launching **1 ephemeral non-root container at a time** (`QA_MAX_CONCURRENT_CONTAINERS=1`, `--rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true`).
-- **Zero External Python Dependencies:** Pure Python 3.15 standard library (`urllib.request`, `concurrent.futures`, `json`, `re`, `pathlib`, `hashlib`).
+- **Zero `docker.sock` Mounting:** `check`, `rotate`, and `export-lock` run inside ephemeral `--cap-drop=ALL --read-only` containers; `verify-contracts` is orchestrated from the host shell wrapper launching **1 ephemeral non-root container at a time** (`QA_MAX_CONCURRENT_CONTAINERS=1`, `--rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true`).
+- **SSRF & Redirect Hardening (`SEC-SSRF-01`):** Pure Python 3.15 stdlib OCI transport rejects non-HTTPS URLs, strips `Authorization` headers across scheme/host/port redirects, and blocks `localhost`/`*.localhost` plus private, loopback, link-local, multicast, reserved, and IPv4-mapped private IP targets on `WWW-Authenticate` `realm` URLs.
+- **Dual-Mode Git-Clone / `.deb` Cache & `R2` Continuity:** Resolves its own root via `readlink -f`, defaults certification cache storage to `${FLEET_SYNC_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/qa-11x-fleet-sync}/fleet-certification.json` (mode `0600`), supports external writable `--manifest <path>`, and atomically re-anchors `manifest_sha256` after `rotate --apply` so an immediate `export-lock` emits `certified: true` and preserves `certified_at` in `dist/fleet.lock.json` (`schema_version: "1.0"`).
 
 ---
 
@@ -42,10 +52,10 @@ Pinning Docker images by multi-arch OCI digest (`@sha256:...`) is mandatory for 
 
 ### 1. Check All Pinned Digests (`~2–3s`, zero pulls)
 
-Queries the live OCI Registry v2 API (`HEAD` requests, no Docker Hub pull quota consumed) for every image declared in `fleet-manifest.json`:
+Queries the live OCI Registry v2 API (`HEAD` requests, no Docker Hub pull quota consumed) for all `33` images declared in `fleet-manifest.json` (`17` `qa-11x` + `16` `third-party`):
 
 ```bash
-./scripts/fleet-sync.sh check
+./scripts/fleet-sync.sh check [--group qa-11x|third-party] [--manifest <path>]
 ```
 
 Classifies every entry as:
@@ -54,24 +64,24 @@ Classifies every entry as:
 - `BROKEN_404` — Pinned digest no longer exists in the registry (breaks cold runners).
 - `ARCH_MISMATCH` — Live manifest lost a required platform (`linux/amd64` or `linux/arm64`).
 
-**Semantic Exit Codes:** `0` = all `OK`, `10` = `DRIFT_STALE` detected, `20` = `BROKEN_404` or `ARCH_MISMATCH`.
+**Semantic Exit Codes:** `0` = all `OK`, `10` = `DRIFT_STALE` detected, `20` = `BROKEN_404`, `ARCH_MISMATCH`, or `ERROR`.
 
 ### 2. Certify Candidate Images (`verify-contracts`)
 
 Pulls **only** changed candidate digests and validates each image sequentially (`1` container at a time):
 1. Non-root arbitrary UID execution (`-u "$(id -u):$(id -g)" -e HOME=/tmp`).
 2. Declarative runtime probes from `fleet-manifest.json` (embedded binaries, telemetry opt-out flags, ABI invariants).
-3. Trivy vulnerability scan (`--scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1`).
+3. Trivy vulnerability scan (`--scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --format json`, fail-closed on corrupt JSON or `> 0`).
 
 ```bash
-./scripts/fleet-sync.sh verify-contracts
+./scripts/fleet-sync.sh verify-contracts --group qa-11x
 ```
 
 If any contract or Trivy gate fails, promotion is blocked **before** any repository file is touched.
 
 ### 3. Rotate Certified Digests Locally (`rotate`)
 
-Preview changes first (`--dry-run`), then apply atomically (`--apply`) across one or more local repositories:
+Preview changes first (`--dry-run`, `:ro`), then apply atomically (`--apply`, `R2` re-anchoring `manifest_sha256` in the XDG certification cache) across one or more local repositories:
 
 ```bash
 # Dry-run diff preview (read-only, --network none)
@@ -86,11 +96,11 @@ Preview changes first (`--dry-run`), then apply atomically (`--apply`) across on
   --repo ../qa-11x-lab
 ```
 
-After `--apply`, run your normal local QA certification (`make test` / `certify`) and commit locally.
+After `--apply`, run your normal local QA certification (`make qa-all` / `certify`) and commit locally.
 
-### 4. Export Signed Fleet Lockfile (`export-lock`)
+### 4. Export Frozen Fleet Lockfile (`export-lock`)
 
-Generates a deterministic `fleet.lock.json` + SHA-256 digest summary that consumer repositories or `qa-11x doctor` can reference:
+Generates deterministic `dist/fleet.lock.json` (`schema_version: "1.0"`, `certified: true` and `certified_at` preserved immediately after `rotate --apply`) consumed by `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ci-adapters`, and opt-in `qa-11x doctor`:
 
 ```bash
 ./scripts/fleet-sync.sh export-lock --output dist/fleet.lock.json
@@ -100,92 +110,47 @@ Generates a deterministic `fleet.lock.json` + SHA-256 digest summary that consum
 
 ## Declarative Catalog (`fleet-manifest.json`)
 
-`fleet-manifest.json` is the Single Source of Truth for the 13 official `sinfallas/*` base images and peripheral sidecars (`postgres`, `keydb`, `trivy`, `playwright`, `k6`, `actionlint`, `semgrep`, etc.):
-
-```json
-{
-  "schema_version": "1.0",
-  "images": [
-    {
-      "id": "node-ionic-26",
-      "repo": "sinfallas/base-node-ionic",
-      "tag": "26",
-      "digest": "sha256:3349056a95914ff0d8ea2373ef21f9519d2350c5fbf14cbc99b5b87b1904ccf9",
-      "required_platforms": ["linux/amd64", "linux/arm64"],
-      "require_non_root": true,
-      "trivy_gate": { "max_high": 0, "max_critical": 0 },
-      "runtime_probes": [
-        "node -v",
-        "pnpm -v",
-        "calm --help >/dev/null",
-        "promptfoo --version >/dev/null",
-        "! npm --version >/dev/null 2>&1"
-      ]
-    }
-  ],
-  "skip_paths": [
-    "CHANGELOG.md",
-    "CHANGELOG.es.md",
-    "mcp-server/CHANGELOG.md",
-    "mcp-server/CHANGELOG.es.md",
-    "manifest.json",
-    "graphify-out/**"
-  ]
-}
-```
+`fleet-manifest.json` (`schema_version: "1.0"`) is the Single Source of Truth for `33` pinned images aligned with all `12` active `docker-qa` source repositories (`17` `"group": "qa-11x"` entries carrying `"source_dir"` provenance + `16` `"group": "third-party"` sidecars).
 
 ---
 
-## Repository Layout
+## Architecture & Quality Gate (Standard QA-11X Enterprise)
 
-```text
-qa-11x-fleet-sync/
-├── fleet-manifest.json          # Single Source of Truth: digests, platforms & runtime probes
-├── scripts/
-│   └── fleet-sync.sh            # Rule Zero host wrapper (check, verify-contracts, rotate, export-lock)
-├── src/
-│   └── fleet_sync/
-│       ├── __init__.py
-│       ├── cli.py               # CLI entrypoint (stdlib only)
-│       ├── oci_client.py        # Concurrent OCI Registry v2 HEAD & manifest-list inspector
-│       ├── contracts.py         # Contract execution plan & Trivy gate parser
-│       └── rotator.py           # Atomic @sha256 full & short-prefix repo rotator
-├── tests/
-│   ├── test_oci_client.unit.py
-│   ├── test_contracts.unit.py
-│   ├── test_rotator.unit.py
-│   └── bats/
-│       └── test_fleet_sync.bats
-├── Makefile                     # Ephemeral Docker QA targets (ruff, mypy --strict, pytest >=95%, BATS)
-├── AGENTS.md                    # QA-11X Thin-Repo connector
-└── LICENSE                      # MIT License
-```
+- **FINOS CALM Architecture Model:** [`architecture/qa-11x-fleet-sync.calm.json`](architecture/qa-11x-fleet-sync.calm.json)
+- **Active EARS Feature Specification:** [`docs/specs/features/v020-fleet-lock-and-enterprise.spec.md`](docs/specs/features/v020-fleet-lock-and-enterprise.spec.md)
 
----
-
-## Quality Gate (Standard QA-11X)
-
-All tests and static checks run strictly inside ephemeral non-root Docker (`Rule Zero`):
+All tests, embedded lab runs, mutation testing, and static checks execute strictly inside ephemeral non-root Docker (`Rule Zero`):
 
 ```bash
-make qa-lint   # ruff (CC <= 5), mypy --strict, shellcheck -x, shfmt
-make qa-unit   # pytest (>= 95% line & branch coverage) + BATS + kcov
-make qa-all    # Full local verification
+make qa-lint      # ruff (CC <= 5), mypy --strict, radon Grade A, bandit, shellcheck -x, shfmt, 100755
+make qa-unit      # pytest (>= 95% line & branch coverage) + BATS + rootless kcov (>= 95%)
+make qa-lab       # embedded offline laboratory (trimodal + mutants, < 60s, Zero-Footprint)
+make qa-mutation  # offline mutmut mutation testing (MSI >= 80%)
+make qa-all       # full local verification (qa-lint + qa-unit)
 ```
 
 ---
 
-## Ecosystem
+## Official 10-Repository QA-11X Ecosystem
 
-- **[`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x)** — Standard QA-11X blueprints, skills, and `@sinfallas/mcp-qa-11x` MCP Server.
-- **[`tecno-consultores/qa-11x-lab`](https://github.com/tecno-consultores/qa-11x-lab)** — Multi-stack polyrepo Ground-Truth Testbed.
-- **[`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website)** — Official bilingual documentation portal (`https://qa-11x.tecnoconsultores.net/`).
+| Role | Repository | Purpose | Distribution Channel(s) |
+| :--- | :--- | :--- | :--- |
+| **Control Plane** | [`tecno-consultores/qa-11x-ecosystem`](https://github.com/tecno-consultores/qa-11x-ecosystem) | Global wave order (`ROADMAP`), shared contracts (`CONTRACTS`), suite changelog, and cross-repo EARS specs | Git (`DOCS_ONLY` governance) |
+| **Core Engine** | [`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x) *(local: `qa-testing-blueprints`)* | Standard QA-11X blueprints (`15` stacks), `13` modular skills, `20` canonical MCP tools, `14` CLI commands | `npmjs` (`@sinfallas/mcp-qa-11x`) + MCP Registry |
+| **Public Portal** | [`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website) | Official unified end-user portal for the entire QA-11X suite (bilingual SSG, `/ecosystem/`, `/benchmarks/`, `llms.txt`) | Cloudflare Pages (`https://qa-11x.tecnoconsultores.net/`) |
+| **Ground-Truth Lab** | [`tecno-consultores/qa-11x-lab`](https://github.com/tecno-consultores/qa-11x-lab) | Multi-stack polyrepo testbed, opt-in A/B runner (`benchmarks/agentic/`), and chained 9-repo E2E (`E2E-01`/`E2E-02`) | Local Git clone + Rule Zero Docker |
+| **Fleet Ops** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Local OCI digest verifier, runtime contract certifier, and atomic `@sha256:` rotator (`33` images) | Standalone Git clone + `.deb` (`Architecture: all`, `v0.3.0`) |
+| **CI Adapters** | [`tecno-consultores/qa-11x-ci-adapters`](https://github.com/tecno-consultores/qa-11x-ci-adapters) | Verification-only CI templates for GitLab CI Components, Azure DevOps, Bitbucket, and Forgejo/Gitea | Git ref/SHA-40 (direct GitHub + GitLab mirror) |
+| **Compliance** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Deterministic zero-source NIST OSCAL 1.1.3, traceability matrix, and in-toto/SLSA Release Evidence Bundler | Standalone Git clone + `.deb` (`Architecture: all`, `v0.3.0`) |
+| **Governance Hub** | [`tecno-consultores/qa-11x-hub`](https://github.com/tecno-consultores/qa-11x-hub) | Self-hosted multi-tenant FastAPI + PG17 RLS + WORM + KeyDB + Vue 3 governance portal (zero source upload) | Docker Compose + Docker Hub (`sinfallas/qa-11x-hub-{api,web}`) |
+| **Visual Studio** | [`tecno-consultores/qa-11x-ui`](https://github.com/tecno-consultores/qa-11x-ui) | Strictly read-only `SEP-1865` single-file MCP App (`< 2 MiB`, `1` model tool) for Antigravity, VS Code & MCP hosts | `npmjs` (`@sinfallas/qa-11x-ui`) + MCP Registry |
+| **Benchmarks** | [`tecno-consultores/qa-11x-bench`](https://github.com/tecno-consultores/qa-11x-bench) | `$0` offline statistical validator (`pass^k`, bootstrap CI), versioned registry, and `dist/leaderboard.json` builder | Local Git clone + feeds `qa-11x-website` |
 
 ---
 
 ## Contributing & Community
 
-- Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before proposing changes or running local validations.
+- Read [`CONTRIBUTING.md`](CONTRIBUTING.md), [`TESTING.md`](TESTING.md), [`ROADMAP.md`](ROADMAP.md), and [`CHANGELOG.md`](CHANGELOG.md) before proposing changes or running local validations.
 - All participants must abide by our [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and report vulnerabilities privately via [`SECURITY.md`](SECURITY.md).
 
 ---

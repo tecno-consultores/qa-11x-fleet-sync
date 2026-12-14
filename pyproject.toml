@@ -47,13 +47,13 @@ mypy_path = "src"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
 python_files = ["test_*.py", "*.unit.py"]
 addopts = "--import-mode=importlib --strict-markers --tb=short"
 
 [tool.coverage.run]
 branch = true
 source = ["src/fleet_sync"]
-omit = ["src/fleet_sync/__main__.py"]
 
 [tool.coverage.report]
 fail_under = 95
@@ -62,3 +62,14 @@ show_missing = true
 [tool.bandit]
 targets = ["src"]
 exclude_dirs = ["tests"]
+
+[tool.mutmut]
+source_paths = ["src/"]
+do_not_mutate = [
+  "src/fleet_sync/cli.py",
+  "src/fleet_sync/__main__.py",
+  "src/fleet_sync/__init__.py",
+]
+also_copy = ["fleet-manifest.json", ".qa-11x.json", "architecture"]
+pytest_add_cli_args = ["-x", "--ignore=tests/lab"]
+pytest_add_cli_args_test_selection = ["tests/"]

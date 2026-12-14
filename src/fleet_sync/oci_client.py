@@ -10,17 +10,42 @@ import hashlib
 import json
 import os
 import re
-import ssl
 import threading
-import urllib.error
 import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any
 
 from fleet_sync.manifest import FleetManifest, ImageSpec
+from fleet_sync.oci_transport import (
+    HttpRequest,
+    HttpResponse,
+    HttpTransport,
+    UrllibHttpsTransport,
+    _HttpsOnlyRedirectHandler,
+    validate_auth_realm_url,
+)
+
+__all__ = [
+    "DOCKER_HUB_AUTH_HOST",
+    "DOCKER_HUB_REGISTRY",
+    "MANIFEST_ACCEPT",
+    "CheckStatus",
+    "HttpRequest",
+    "HttpResponse",
+    "HttpTransport",
+    "ImageCheckResult",
+    "OciRegistryClient",
+    "RegistryTarget",
+    "UrllibHttpsTransport",
+    "_HttpsOnlyRedirectHandler",
+    "classify_image_state",
+    "compute_check_exit_code",
+    "normalize_registry_target",
+    "parse_bearer_challenge",
+    "validate_auth_realm_url",
+]
 
 DOCKER_HUB_REGISTRY = "registry-1.docker.io"
 DOCKER_HUB_AUTH_HOST = "auth.docker.io"
@@ -43,32 +68,6 @@ class CheckStatus(StrEnum):
     BROKEN_404 = "BROKEN_404"
     ARCH_MISMATCH = "ARCH_MISMATCH"
     ERROR = "ERROR"
-
-
-@dataclass(frozen=True)
-class HttpRequest:
-    """Immutable HTTPS request descriptor."""
-
-    method: str
-    url: str
-    headers: dict[str, str]
-    timeout: float = 15.0
-
-
-@dataclass(frozen=True)
-class HttpResponse:
-    """Immutable HTTP response snapshot."""
-
-    status: int
-    headers: dict[str, str]
-    body: bytes
-
-
-class HttpTransport(Protocol):
-    """Port interface isolating OCI network I/O for hermetic unit testing."""
-
-    def send(self, req: HttpRequest) -> HttpResponse:
-        """Execute an HTTPS request and return status, headers, and body."""
 
 
 @dataclass(frozen=True)
@@ -110,57 +109,6 @@ class ImageCheckResult:
         }
 
 
-class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Allow HTTP redirects only toward HTTPS targets."""
-
-    def redirect_request(
-        self,
-        req: urllib.request.Request,
-        *args: Any,
-        **kwargs: Any,
-    ) -> urllib.request.Request | None:
-        newurl = str(kwargs["newurl"] if "newurl" in kwargs else args[4])
-        if not newurl.startswith("https://"):
-            raise ValueError(f"Blocked non-HTTPS redirect target: {newurl!r}")
-        return super().redirect_request(req, *args, **kwargs)
-
-
-def _lower_headers(raw_headers: Any) -> dict[str, str]:
-    if not raw_headers:
-        return {}
-    return {k.lower(): v for k, v in raw_headers.items()}
-
-
-class UrllibHttpsTransport:
-    """Stdlib HTTPS-only transport backed by urllib.request.OpenerDirector."""
-
-    def __init__(self) -> None:
-        context = ssl.create_default_context()
-        self._opener = urllib.request.OpenerDirector()
-        self._opener.add_handler(urllib.request.HTTPSHandler(context=context))
-        self._opener.add_handler(_HttpsOnlyRedirectHandler())
-        self._opener.add_handler(urllib.request.HTTPErrorProcessor())
-        self._opener.add_handler(urllib.request.HTTPDefaultErrorHandler())
-
-    def send(self, req: HttpRequest) -> HttpResponse:
-        """Perform an HTTPS request, normalizing HTTPError into HttpResponse."""
-        if not req.url.startswith("https://"):
-            raise ValueError(f"Only HTTPS URLs are permitted: {req.url!r}")
-        url_req = urllib.request.Request(req.url, headers=req.headers, method=req.method)
-        try:
-            with self._opener.open(url_req, timeout=req.timeout) as resp:
-                return HttpResponse(
-                    status=int(resp.status),
-                    headers=_lower_headers(resp.headers),
-                    body=resp.read(),
-                )
-        except urllib.error.HTTPError as exc:
-            body = exc.read() if exc.fp is not None else b""
-            return HttpResponse(
-                status=int(exc.code), headers=_lower_headers(exc.headers), body=body
-            )
-
-
 def _is_registry_host(segment: str) -> bool:
     return "." in segment or ":" in segment or segment == "localhost"
 
@@ -199,9 +147,7 @@ def _token_query_params(params: dict[str, str]) -> dict[str, str]:
 
 
 def _build_token_url(params: dict[str, str]) -> str:
-    realm = params["realm"]
-    if not realm.startswith("https://"):
-        raise ValueError(f"Rejected non-HTTPS auth realm: {realm!r}")
+    realm = validate_auth_realm_url(params["realm"])
     query = _token_query_params(params)
     if not query:
         return realm

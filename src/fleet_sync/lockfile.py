@@ -12,10 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from fleet_sync.contracts import (
-    DEFAULT_CERT_CACHE,
     CertificationReport,
     ContractError,
     load_and_verify_certification,
+    resolve_default_cert_cache,
 )
 from fleet_sync.manifest import (
     FleetManifest,
@@ -97,7 +97,7 @@ def build_lockfile_payload(
 def export_lockfile(
     manifest_path: Path,
     output_path: Path,
-    cache_path: Path = DEFAULT_CERT_CACHE,
+    cache_path: Path | None = None,
     group: str | None = None,
 ) -> LockfileExportResult:
     """Export deterministic fleet.lock.json atomically and return its SHA-256."""
@@ -105,7 +105,8 @@ def export_lockfile(
         raise ManifestError("Invalid output path containing NUL byte")
     manifest = load_manifest(manifest_path).filter_group(group)
     manifest_sha = compute_manifest_sha256(manifest_path)
-    cert = _try_load_certification(cache_path, manifest_sha)
+    effective_cache = cache_path if cache_path is not None else resolve_default_cert_cache()
+    cert = _try_load_certification(effective_cache, manifest_sha)
     payload = build_lockfile_payload(manifest, manifest_sha, cert)
     rendered = json.dumps(payload, indent=2) + "\n"
     write_text_atomic(output_path, rendered)

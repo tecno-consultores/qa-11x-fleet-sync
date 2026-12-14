@@ -1,8 +1,8 @@
 {
   "schemaVersion": 3,
-  "tier": "standard",
+  "tier": "enterprise",
   "tierConfirmedByUser": true,
-  "lang": "auto",
+  "lang": "en",
   "stacks": [
     "python",
     "bash-scripts"
@@ -11,8 +11,10 @@
     "CHANGELOG.md": "enabled",
     "TESTING.md": "enabled",
     "SECURITY.md": "enabled",
-    "ROADMAP.md": "enabled"
+    "ROADMAP.md": "enabled",
+    "architecture/qa-11x-fleet-sync.calm.json": "enabled"
   },
   "ruleZeroEphemeralDocker": true,
-  "roadmapPolicy": "living"
+  "roadmapPolicy": "living",
+  "specsDir": "docs/specs/features"
 }

@@ -8,11 +8,17 @@ from __future__ import annotations
 import json
 import os
 import stat
+import subprocess
 from pathlib import Path
 
 import pytest
 
-from fleet_sync.contracts import ImageCertification, write_certification_report
+from fleet_sync.contracts import (
+    ImageCertification,
+    load_and_verify_certification,
+    write_certification_report,
+)
+from fleet_sync.lockfile import export_lockfile
 from fleet_sync.manifest import (
     FleetManifest,
     ImageSpec,
@@ -24,6 +30,8 @@ from fleet_sync.manifest import (
 from fleet_sync.rotator import (
     RotateOptions,
     RotationError,
+    _read_text_file_safe,
+    collect_repo_files,
     is_path_skipped,
     rotate_repositories,
 )
@@ -249,3 +257,185 @@ def test_rotator_edge_errors_and_skip_globs(tmp_path: Path) -> None:
         rotate_repositories(
             RotateOptions(manifest_path=manifest_path, repo_paths=(tmp_path / "nope",))
         )
+
+
+def test_req_001_rotate_apply_reanchors_cert_cache_for_export_lock(tmp_path: Path) -> None:
+    """REQ-001 (R2): rotate --apply re-anchors manifest_sha256 so export-lock emits certified."""
+    manifest_path = tmp_path / "fleet-manifest.json"
+    _write_test_manifest(manifest_path)
+    repo_dir = tmp_path / "consumer"
+    _seed_target_repo(repo_dir)
+    cache_path = tmp_path / "xdg" / "qa-11x-fleet-sync" / "fleet-certification.json"
+    pre_sha = compute_manifest_sha256(manifest_path)
+    _write_cert(cache_path, manifest_path, status="PASSED")
+    pre_cert = load_and_verify_certification(cache_path, expected_manifest_sha256=pre_sha)
+
+    summary = rotate_repositories(
+        RotateOptions(
+            manifest_path=manifest_path,
+            repo_paths=(repo_dir,),
+            apply=True,
+            cache_path=cache_path,
+        )
+    )
+    assert summary.manifest_updated is True
+    post_sha = compute_manifest_sha256(manifest_path)
+    assert post_sha != pre_sha
+    assert (cache_path.stat().st_mode & 0o777) == 0o600
+
+    reanchored = load_and_verify_certification(cache_path, expected_manifest_sha256=post_sha)
+    assert reanchored.certified_at == pre_cert.certified_at
+    assert reanchored.summary_sha256 == pre_cert.summary_sha256
+
+    lock_path = tmp_path / "dist" / "fleet.lock.json"
+    lock_res = export_lockfile(manifest_path, lock_path, cache_path=cache_path)
+    assert lock_res.certified_at == pre_cert.certified_at
+    lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
+    by_id = {item["id"]: item for item in lock_data["images"]}
+    assert lock_data["schema_version"] == "1.0"
+    assert by_id["bash-qa"]["certified"] is True
+    assert by_id["dotnet-11"]["certified"] is True
+    assert by_id["dotnet-10"]["certified"] is False
+
+
+def test_req_003_git_safe_directory_and_sec_path_01(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-003: pass -c safe.directory=<root> to git ls-files and fail closed on errors/escapes."""
+    repo_dir = tmp_path / "git-repo"
+    (repo_dir / ".git").mkdir(parents=True)
+    (repo_dir / "tracked.yml").write_text("ok\n", encoding="utf-8")
+    (repo_dir / "untracked.yml").write_text("ignore\n", encoding="utf-8")
+
+    captured_cmds: list[list[str]] = []
+
+    def _fake_git_ok(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        captured_cmds.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"tracked.yml\x00", stderr=b"")
+
+    monkeypatch.setattr("fleet_sync.rotator.shutil.which", lambda _name: "/usr/bin/git")
+    monkeypatch.setattr("fleet_sync.rotator.subprocess.run", _fake_git_ok)
+
+    files = collect_repo_files(repo_dir)
+    assert files == ["tracked.yml"]
+    resolved = str(repo_dir.resolve())
+    expected_prefix = ["/usr/bin/git", "-c", f"safe.directory={resolved}", "-C", resolved]
+    assert captured_cmds[0][:5] == expected_prefix
+
+    def _fake_git_fail(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(cmd, 128, stdout=b"", stderr=b"fatal: corrupt repo")
+
+    monkeypatch.setattr("fleet_sync.rotator.subprocess.run", _fake_git_fail)
+    with pytest.raises(RotationError, match="git ls-files failed"):
+        collect_repo_files(repo_dir)
+
+    for bad_rel in ("../outside.txt", "/etc/passwd", "bad\x00name"):
+        with pytest.raises(RotationError, match="SEC-PATH-01"):
+            _read_text_file_safe(repo_dir, bad_rel)
+
+
+def test_rotator_boundary_mismatches_and_idempotent_apply(tmp_path: Path) -> None:
+    """Kill surviving boundary, mismatch, prefix, and idempotency mutants in rotator.py."""
+    manifest_path = tmp_path / "fleet-manifest.json"
+    _write_test_manifest(manifest_path)
+    repo_dir = tmp_path / "consumer"
+    _seed_target_repo(repo_dir)
+    cache_path = tmp_path / "cert.json"
+    sha = compute_manifest_sha256(manifest_path)
+
+    # Zero matching image IDs in cert cache fails closed
+    write_certification_report(
+        cache_path,
+        sha,
+        [
+            ImageCertification(
+                id="unrelated-img",
+                repo="alpine",
+                tag="3.21",
+                digest=NEW_BASH,
+                status="PASSED",
+                non_root_ok=True,
+                probes_passed=0,
+                probes_total=0,
+                trivy_high=0,
+                trivy_critical=0,
+                trivy_ok=True,
+            )
+        ],
+    )
+    with pytest.raises(RotationError, match="zero matching PASSED"):
+        rotate_repositories(
+            RotateOptions(
+                manifest_path=manifest_path,
+                repo_paths=(repo_dir,),
+                apply=True,
+                cache_path=cache_path,
+            )
+        )
+
+    # Repo/tag mismatch in cert cache fails closed
+    write_certification_report(
+        cache_path,
+        sha,
+        [
+            ImageCertification(
+                id="bash-qa",
+                repo="sinfallas/wrong-repo",
+                tag="latest",
+                digest=NEW_BASH,
+                status="PASSED",
+                non_root_ok=True,
+                probes_passed=0,
+                probes_total=0,
+                trivy_high=0,
+                trivy_critical=0,
+                trivy_ok=True,
+            )
+        ],
+    )
+    with pytest.raises(RotationError, match="repo/tag mismatch"):
+        rotate_repositories(
+            RotateOptions(
+                manifest_path=manifest_path,
+                repo_paths=(repo_dir,),
+                apply=True,
+                cache_path=cache_path,
+            )
+        )
+
+    # docker.io/ prefix rotated, adjacent identifier untouched, second apply is idempotent
+    (repo_dir / "extra.yml").write_text(
+        f"a: docker.io/sinfallas/base-bash-qa:latest@{OLD_BASH}\n"
+        f"b: my-sinfallas/base-bash-qa@{OLD_BASH}\n",
+        encoding="utf-8",
+    )
+    _write_cert(cache_path, manifest_path, status="PASSED")
+    first = rotate_repositories(
+        RotateOptions(
+            manifest_path=manifest_path,
+            repo_paths=(repo_dir,),
+            apply=True,
+            cache_path=cache_path,
+        )
+    )
+    assert first.manifest_updated is True
+    extra_after = (repo_dir / "extra.yml").read_text(encoding="utf-8")
+    assert f"a: docker.io/sinfallas/base-bash-qa:latest@{NEW_BASH}" in extra_after
+    assert f"b: my-sinfallas/base-bash-qa@{OLD_BASH}" in extra_after
+    first_dict = first.to_dict()
+    assert first_dict["mode"] == "apply"
+    assert first_dict["certified"] is True
+    assert first_dict["changes"][0]["relative_path"]
+
+    # Immediate re-apply with already-updated digests is a clean no-op
+    second = rotate_repositories(
+        RotateOptions(
+            manifest_path=manifest_path,
+            repo_paths=(repo_dir,),
+            apply=True,
+            cache_path=cache_path,
+        )
+    )
+    assert second.manifest_updated is False
+    assert second.files_changed == 0
+    assert second.total_replacements == 0

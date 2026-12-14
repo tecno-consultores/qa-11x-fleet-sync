@@ -20,6 +20,8 @@ from fleet_sync.cert_cache import (
     ImageCertification,
     compute_results_sha256,
     load_and_verify_certification,
+    reanchor_certification_manifest,
+    resolve_default_cert_cache,
     write_certification_report,
 )
 from fleet_sync.manifest import (
@@ -47,6 +49,8 @@ __all__ = [
     "load_and_verify_certification",
     "load_raw_outcomes_from_dir",
     "parse_trivy_report",
+    "reanchor_certification_manifest",
+    "resolve_default_cert_cache",
     "write_certification_report",
 ]
 

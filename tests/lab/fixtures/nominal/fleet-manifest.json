@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0",
+  "images": [
+    {
+      "id": "bash-qa",
+      "group": "qa-11x",
+      "source_dir": "base-bash-qa",
+      "repo": "sinfallas/base-bash-qa",
+      "tag": "latest",
+      "digest": "sha256:99999999aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "short_prefix_patterns": [
+        "@sha256:99999999..."
+      ],
+      "runtime_probes": [
+        "bats --version >/dev/null"
+      ]
+    },
+    {
+      "id": "python-uv-3.15",
+      "group": "qa-11x",
+      "source_dir": "base-pyhton-uv",
+      "repo": "sinfallas/base-python-uv",
+      "tag": "3.15",
+      "digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "python3 --version >/dev/null"
+      ]
+    }
+  ],
+  "skip_paths": [
+    "CHANGELOG.md",
+    "graphify-out/**"
+  ]
+}

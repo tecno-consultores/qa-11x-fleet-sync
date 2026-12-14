@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "certified_at": "2026-12-14T11:00:00Z",
+  "manifest_sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "summary_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "results": {
+    "bash-qa": {
+      "id": "bash-qa",
+      "repo": "sinfallas/base-bash-qa",
+      "tag": "latest",
+      "digest": "sha256:11111111bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "status": "PASSED",
+      "non_root_ok": true,
+      "probes_passed": 1,
+      "probes_total": 1,
+      "trivy_high": 0,
+      "trivy_critical": 0,
+      "trivy_ok": true,
+      "error": ""
+    }
+  }
+}

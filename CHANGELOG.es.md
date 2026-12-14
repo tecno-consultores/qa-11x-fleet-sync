@@ -8,12 +8,23 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 ## [Unreleased]
 
 ### Agregado
+- Especificación funcional EARS aprobada ([`docs/specs/features/v020-fleet-lock-and-enterprise.spec.md`](docs/specs/features/v020-fleet-lock-and-enterprise.spec.md)) y modelo de arquitectura FINOS CALM `1.2` válido ([`architecture/qa-11x-fleet-sync.calm.json`](architecture/qa-11x-fleet-sync.calm.json)).
+- Laboratorio embebido offline en `tests/lab/` (`fixtures/{virgin,nominal,degraded}`, `mutants/` adversarios, `verify_lab.py`) conectado a `make qa-lab` (`< 60s`, `--network none`, Zero-Footprint).
+- Suite dedicada `tests/test___main__.unit.py` cubriendo `python3 -m fleet_sync` y compuerta de mutación offline `make qa-mutation` (`mutmut >= 80%` MSI).
+- Helpers atómicos `reanchor_certification_manifest(...)` y resolución de caché XDG por defecto `resolve_default_cert_cache()` (`${FLEET_SYNC_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/qa-11x-fleet-sync}/fleet-certification.json`), más alias CLI retrocompatible `--cert-cache`.
 - Documentos bilingües de gobernanza comunitaria ([`CONTRIBUTING.md`](CONTRIBUTING.md) / [`CONTRIBUTING.es.md`](CONTRIBUTING.es.md) y [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) / [`CODE_OF_CONDUCT.es.md`](CODE_OF_CONDUCT.es.md)).
 - Hoja de Ruta Viva bilingüe ([`ROADMAP.md`](ROADMAP.md) y [`ROADMAP.es.md`](ROADMAP.es.md)) con hitos desde `v0.2.0` hasta `v1.0.0`.
 - Separación por grupos en el catálogo (`"group": "qa-11x" | "third-party"`), metadato `"source_dir"` vinculando cada imagen `qa-11x` a su repositorio en `docker-qa/`, y filtro `--group` en `check`, `plan-contracts`, `verify-contracts` y `export-lock`.
 
 ### Cambiado
+- Corregida la regresión `R2` de invalidación de certificación tras `rotate --apply`: `rotator.py` re-ancla atómicamente `manifest_sha256` en `fleet-certification.json` (modo `0600`) al actualizar `fleet-manifest.json`, conservando `certified: true` y `certified_at` en un `export-lock` inmediato (`dist/fleet.lock.json` `schema_version: "1.0"`).
+- Actualizado `scripts/fleet-sync.sh` (`100755`, cero `docker.sock`) para resolver modo dual clone Git / `.deb` con `readlink -f`, usar el directorio de caché XDG por defecto (`:rw` en `verify-contracts` y `rotate --apply`, `:ro` en `rotate --dry-run` y `export-lock`) y soportar rutas externas escribibles en `--manifest` junto a `/app:ro`.
+- Subido `.qa-11x.json` a `tier: "enterprise"` (`schemaVersion: 3`, `roadmapPolicy: "living"`) y sincronizados `README.{md,es.md}` / `TESTING.{md,es.md}` con la nota destacada de uso independiente y el mapa unificado de `10` repositorios `tecno-consultores/*`.
 - Alineado `fleet-manifest.json` con los 12 repositorios activos de `docker-qa` (`17` entradas `qa-11x` incluyendo `sinfallas/flutter-debug:3.50` y `sinfallas/flutter-builder:latest`, retirando `sinfallas/base-python-poetry:3.15`) más `16` sidecars `third-party` (`33` entradas en total).
+
+### Seguridad
+- Endurecido `src/fleet_sync/oci_client.py` (stdlib puro Python 3.15, `CC <= 5`, `mypy --strict`): `_HttpsOnlyRedirectHandler` elimina cabeceras `Authorization` en redirecciones HTTPS cross-host/cross-port y `validate_auth_realm_url` rechaza URLs no-HTTPS, `localhost`/`*.localhost` e IPs literales privadas, loopback, link-local, multicast, reservadas, sin especificar e IPv4-mapeadas (`RFC1918`, `127.0.0.0/8`, `::1`, `169.254.169.254`, `fc00::/7`, `fe80::/10`) en `realm` de `WWW-Authenticate`.
+- Endurecido `src/fleet_sync/rotator.py` pasando `-c safe.directory=<resolved_repo_root>` a `git ls-files -z` (`shell=False`) y fallando cerrado ante errores de Git o escapes `SEC-PATH-01` en lugar de degradar silenciosamente a escaneo de archivos sin seguimiento.
 
 ## [0.1.0] - 2026-12-13
 

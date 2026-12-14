@@ -110,3 +110,99 @@ def test_export_lockfile_rejects_nul_byte(tmp_path: Path) -> None:
     _write_manifest(manifest_path)
     with pytest.raises(ManifestError, match="NUL byte"):
         export_lockfile(manifest_path, Path("bad\x00path.json"))
+
+
+def test_req_001_lockfile_schema_v10_contract_and_xdg_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-001/REQ-004: frozen fleet.lock.json v1.0 keys and XDG default cache lookup."""
+    manifest_path = tmp_path / "fleet-manifest.json"
+    _write_manifest(manifest_path)
+    xdg_dir = tmp_path / "xdg"
+    monkeypatch.delenv("FLEET_SYNC_CACHE_DIR", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(xdg_dir))
+
+    cache_path = xdg_dir / "qa-11x-fleet-sync" / "fleet-certification.json"
+    manifest_sha = compute_manifest_sha256(manifest_path)
+    write_certification_report(
+        cache_path,
+        manifest_sha,
+        [
+            ImageCertification(
+                id="z-img",
+                repo="sinfallas/base-rust",
+                tag="stable",
+                digest=DIGEST_2,
+                status="PASSED",
+                non_root_ok=True,
+                probes_passed=0,
+                probes_total=0,
+                trivy_high=0,
+                trivy_critical=0,
+                trivy_ok=True,
+            )
+        ],
+    )
+    out_path = tmp_path / "fleet.lock.json"
+    res = export_lockfile(manifest_path, out_path)
+    assert res.certified_at is not None
+    payload = json.loads(out_path.read_text(encoding="utf-8"))
+    assert set(payload.keys()) == {"schema_version", "manifest_sha256", "certified_at", "images"}
+    assert payload["schema_version"] == "1.0"
+    assert payload["images"][1]["certified"] is True
+    assert set(payload["images"][1].keys()) == {
+        "id",
+        "group",
+        "repo",
+        "tag",
+        "digest",
+        "platforms",
+        "certified",
+        "source_dir",
+    }
+    assert "source_dir" not in payload["images"][0]
+    assert res.manifest_sha256 == manifest_sha
+    assert res.lockfile_sha256.startswith("sha256:")
+    assert len(res.lockfile_sha256) == 71
+    meta = res.to_dict()
+    assert meta["lockfile_sha256"] == res.lockfile_sha256
+    assert meta["manifest_sha256"] == manifest_sha
+    assert meta["image_count"] == 2
+    assert meta["certified_at"] == res.certified_at
+
+    # FAILED or mismatched digest entry must stay certified=False
+    write_certification_report(
+        cache_path,
+        manifest_sha,
+        [
+            ImageCertification(
+                id="z-img",
+                repo="sinfallas/base-rust",
+                tag="stable",
+                digest=DIGEST_1,
+                status="PASSED",
+                non_root_ok=True,
+                probes_passed=0,
+                probes_total=0,
+                trivy_high=0,
+                trivy_critical=0,
+                trivy_ok=True,
+            ),
+            ImageCertification(
+                id="a-img",
+                repo="alpine",
+                tag="3.21",
+                digest=DIGEST_1,
+                status="FAILED",
+                non_root_ok=False,
+                probes_passed=0,
+                probes_total=0,
+                trivy_high=1,
+                trivy_critical=0,
+                trivy_ok=False,
+            ),
+        ],
+    )
+    export_lockfile(manifest_path, out_path, cache_path=cache_path)
+    uncert_payload = json.loads(out_path.read_text(encoding="utf-8"))
+    assert all(img["certified"] is False for img in uncert_payload["images"])

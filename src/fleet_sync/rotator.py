@@ -17,11 +17,12 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from fleet_sync.contracts import (
-    DEFAULT_CERT_CACHE,
     CertificationReport,
     ContractError,
     ImageCertification,
     load_and_verify_certification,
+    reanchor_certification_manifest,
+    resolve_default_cert_cache,
 )
 from fleet_sync.manifest import (
     FleetManifest,
@@ -102,7 +103,11 @@ class RotateOptions:
     manifest_path: Path
     repo_paths: tuple[Path, ...]
     apply: bool = False
-    cache_path: Path = DEFAULT_CERT_CACHE
+    cache_path: Path | None = None
+
+
+def _effective_cache_path(options: RotateOptions) -> Path:
+    return options.cache_path if options.cache_path is not None else resolve_default_cert_cache()
 
 
 def _build_digest_regex(target: RotationTarget) -> re.Pattern[str]:
@@ -194,12 +199,16 @@ def _list_git_tracked_files(repo_root: Path) -> list[str] | None:
     git_bin = shutil.which("git")
     if not git_bin or not (repo_root / ".git").exists():
         return None
+    resolved_root = str(repo_root.resolve())
     proc = subprocess.run(  # nosec B603
-        [git_bin, "-C", str(repo_root), "ls-files", "-z"],
+        [git_bin, "-c", f"safe.directory={resolved_root}", "-C", resolved_root, "ls-files", "-z"],
         capture_output=True,
         check=False,
     )
-    return _decode_nul_paths(proc.stdout) if proc.returncode == 0 else None
+    if proc.returncode != 0:
+        detail = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RotationError(f"git ls-files failed for {resolved_root}: {detail}")
+    return _decode_nul_paths(proc.stdout)
 
 
 def _walk_regular_files(repo_root: Path) -> list[str]:
@@ -218,18 +227,29 @@ def collect_repo_files(repo_root: Path) -> list[str]:
     return tracked if tracked is not None else _walk_regular_files(repo_root)
 
 
+def _is_unsafe_rel_path(rel_posix: str) -> bool:
+    bad_chars = "\x00" in rel_posix or rel_posix.startswith("/")
+    return bad_chars or ".." in PurePosixPath(rel_posix).parts
+
+
+def _decode_utf8_text(raw: bytes) -> str | None:
+    if b"\x00" in raw[:8192]:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
 def _read_text_file_safe(repo_root: Path, rel_posix: str) -> tuple[Path, str] | None:
+    if _is_unsafe_rel_path(rel_posix):
+        raise RotationError(f"Unsafe repository path (SEC-PATH-01): {rel_posix!r}")
     candidate = repo_root / rel_posix
     if candidate.is_symlink() or not candidate.is_file():
         return None
     resolved = validate_contained_path(repo_root, candidate)
-    raw = resolved.read_bytes()
-    if b"\x00" in raw[:8192]:
-        return None
-    try:
-        return resolved, raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
+    decoded = _decode_utf8_text(resolved.read_bytes())
+    return (resolved, decoded) if decoded is not None else None
 
 
 def _allow_tagless_for_spec(spec: ImageSpec, repo_counts: Counter[str]) -> bool:
@@ -302,23 +322,20 @@ def _build_dry_run_targets(
 
 def _resolve_rotation_plan(
     manifest: FleetManifest, options: RotateOptions
-) -> tuple[tuple[RotationTarget, ...], bool]:
+) -> tuple[tuple[RotationTarget, ...], bool, CertificationReport | None]:
     manifest_sha = compute_manifest_sha256(options.manifest_path)
+    cache_path = _effective_cache_path(options)
     if options.apply:
         try:
-            cert = load_and_verify_certification(
-                options.cache_path, expected_manifest_sha256=manifest_sha
-            )
+            cert = load_and_verify_certification(cache_path, expected_manifest_sha256=manifest_sha)
         except ContractError as exc:
             raise RotationError(f"Certification gate blocked --apply: {exc}") from exc
-        return _build_certified_targets(manifest, cert), True
+        return _build_certified_targets(manifest, cert), True, cert
     try:
-        cert = load_and_verify_certification(
-            options.cache_path, expected_manifest_sha256=manifest_sha
-        )
-        return _build_dry_run_targets(manifest, cert), True
+        cert = load_and_verify_certification(cache_path, expected_manifest_sha256=manifest_sha)
+        return _build_dry_run_targets(manifest, cert), True, cert
     except ContractError:
-        return _build_dry_run_targets(manifest, None), False
+        return _build_dry_run_targets(manifest, None), False, None
 
 
 def _update_spec_for_target(spec: ImageSpec, target_map: dict[str, RotationTarget]) -> ImageSpec:
@@ -396,16 +413,29 @@ def _scan_all_repos(
     return total_scanned, all_changes
 
 
+def _apply_manifest_and_reanchor(
+    manifest: FleetManifest,
+    targets: tuple[RotationTarget, ...],
+    options: RotateOptions,
+    cert: CertificationReport | None,
+) -> bool:
+    if not options.apply:
+        return False
+    manifest_updated = _maybe_update_manifest(manifest, targets, options.manifest_path)
+    if manifest_updated and cert is not None:
+        new_manifest_sha = compute_manifest_sha256(options.manifest_path)
+        reanchor_certification_manifest(_effective_cache_path(options), cert, new_manifest_sha)
+    return manifest_updated
+
+
 def rotate_repositories(options: RotateOptions) -> RotationSummary:
     """Preview (--dry-run) or atomically apply (--apply) digest rotations across repos."""
     if not options.repo_paths:
         raise RotationError("At least one --repo path is required")
     manifest = load_manifest(options.manifest_path)
-    targets, certified = _resolve_rotation_plan(manifest, options)
+    targets, certified, cert = _resolve_rotation_plan(manifest, options)
     total_scanned, all_changes = _scan_all_repos(options, targets, manifest.skip_paths)
-    manifest_updated = (
-        _maybe_update_manifest(manifest, targets, options.manifest_path) if options.apply else False
-    )
+    manifest_updated = _apply_manifest_and_reanchor(manifest, targets, options, cert)
     return RotationSummary(
         mode="apply" if options.apply else "dry-run",
         certified=certified,

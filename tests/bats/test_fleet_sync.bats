@@ -259,3 +259,41 @@ teardown() {
   run "${SCRIPT}" export-lock --bad-flag
   [ "${status}" -eq 1 ]
 }
+
+@test "REQ-004: readlink -f symlink invocation, XDG cache default, external --manifest, and rw cert-cache on apply" {
+  link_bin="${WORK_TMP}/qa-11x-fleet-sync"
+  ln -s "${SCRIPT}" "${link_bin}"
+  ext_manifest="${WORK_TMP}/external-manifest.json"
+  cp "${REPO_ROOT}/fleet-manifest.json" "${ext_manifest}"
+  target_repo="${WORK_TMP}/ext-repo"
+  mkdir -p "${target_repo}"
+  xdg_home="${WORK_TMP}/xdg-cache"
+  expected_cache="${xdg_home}/qa-11x-fleet-sync"
+
+  run env -u FLEET_SYNC_CACHE_DIR XDG_CACHE_HOME="${xdg_home}" \
+    "${link_bin}" verify-contracts --only python-uv-3.15 --manifest "${ext_manifest}"
+  [ "${status}" -eq 0 ]
+  grep -q -- "${REPO_ROOT}:/app:ro" "${MOCK_LOG}"
+  grep -q -- "${ext_manifest}:/config/fleet-manifest.json:ro" "${MOCK_LOG}"
+  grep -q -- "${expected_cache}:/cert-cache:rw" "${MOCK_LOG}"
+
+  : >"${MOCK_LOG}"
+  run env -u FLEET_SYNC_CACHE_DIR XDG_CACHE_HOME="${xdg_home}" \
+    "${link_bin}" rotate --apply --repo "${target_repo}" --manifest "${ext_manifest}"
+  [ "${status}" -eq 0 ]
+  grep -q -- "${expected_cache}:/cert-cache:rw" "${MOCK_LOG}"
+  grep -q -- "${WORK_TMP}:/manifest-dir:rw" "${MOCK_LOG}"
+
+  : >"${MOCK_LOG}"
+  run env -u FLEET_SYNC_CACHE_DIR XDG_CACHE_HOME="${xdg_home}" \
+    "${link_bin}" rotate --dry-run --repo "${target_repo}" --manifest "${ext_manifest}"
+  [ "${status}" -eq 0 ]
+  grep -q -- "${expected_cache}:/cert-cache:ro" "${MOCK_LOG}"
+
+  : >"${MOCK_LOG}"
+  out_file="${WORK_TMP}/xdg-out/fleet.lock.json"
+  run env -u FLEET_SYNC_CACHE_DIR XDG_CACHE_HOME="${xdg_home}" \
+    "${link_bin}" export-lock --manifest "${ext_manifest}" --output "${out_file}"
+  [ "${status}" -eq 0 ]
+  grep -q -- "${expected_cache}:/cert-cache:ro" "${MOCK_LOG}"
+}

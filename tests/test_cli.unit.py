@@ -243,13 +243,77 @@ def test_cli_plan_record_rotate_and_export_lock_flow(
                 "qa-11x",
                 "--manifest",
                 str(manifest_path),
+                "--cert-cache",
+                str(cache_path),
                 "--output",
                 str(lock_path),
             ]
         )
         == 0
     )
-    assert json.loads(capsys.readouterr().out)["image_count"] == 1
+    export_meta = json.loads(capsys.readouterr().out)
+    assert export_meta["image_count"] == 1
+    assert export_meta["certified_at"] is not None
+    lock_payload = json.loads(lock_path.read_text(encoding="utf-8"))
+    assert lock_payload["schema_version"] == "1.0"
+    assert lock_payload["images"][0]["certified"] is True
+
+
+def test_req_004_cli_uses_xdg_cache_default_and_external_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """REQ-001/REQ-004: CLI defaults to XDG cache and supports external --manifest."""
+    ext_dir = tmp_path / "external"
+    ext_dir.mkdir()
+    manifest_path = _setup_manifest(ext_dir)
+    xdg_dir = tmp_path / "xdg-cache"
+    monkeypatch.delenv("FLEET_SYNC_CACHE_DIR", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(xdg_dir))
+
+    raw_results = tmp_path / "pass.json"
+    raw_results.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "py-uv",
+                    "candidate_digest": DIGEST_NEW,
+                    "non_root_ok": True,
+                    "probes_passed": 1,
+                    "probes_total": 1,
+                    "trivy_json_raw": json.dumps({"SchemaVersion": 2, "Results": []}),
+                    "trivy_exit_code": 0,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    rc_rec = main(
+        ["record-certification", "--manifest", str(manifest_path), "--results", str(raw_results)]
+    )
+    assert rc_rec == 0
+    capsys.readouterr()
+
+    expected_cache = xdg_dir / "qa-11x-fleet-sync" / "fleet-certification.json"
+    assert expected_cache.is_file()
+
+    repo_dir = tmp_path / "consumer"
+    repo_dir.mkdir()
+    (repo_dir / "compose.yml").write_text(
+        f"image: sinfallas/base-python-uv:3.15@{DIGEST_OLD}\n", encoding="utf-8"
+    )
+    rc_rot = main(["rotate", "--apply", "--manifest", str(manifest_path), "--repo", str(repo_dir)])
+    assert rc_rot == 0
+    capsys.readouterr()
+
+    lock_path = tmp_path / "fleet.lock.json"
+    rc_lock = main(
+        ["export-lock", "--json", "--manifest", str(manifest_path), "--output", str(lock_path)]
+    )
+    assert rc_lock == 0
+    meta = json.loads(capsys.readouterr().out)
+    assert meta["certified_at"] is not None
+    lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
+    assert lock_data["images"][0]["certified"] is True
 
 
 @pytest.mark.parametrize(

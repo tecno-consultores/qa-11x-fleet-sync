@@ -15,7 +15,6 @@ from typing import Any
 
 from fleet_sync import __version__
 from fleet_sync.contracts import (
-    DEFAULT_CERT_CACHE,
     ContractError,
     ImageCertification,
     RawContractOutcome,
@@ -23,6 +22,7 @@ from fleet_sync.contracts import (
     emit_contract_plan_dir,
     evaluate_contract_outcome,
     load_raw_outcomes_from_dir,
+    resolve_default_cert_cache,
     write_certification_report,
 )
 from fleet_sync.lockfile import export_lockfile
@@ -178,12 +178,16 @@ def _evaluate_all_outcomes(
     return certifications
 
 
+def _resolve_cache_arg(raw_path: str | None) -> Path:
+    return Path(raw_path) if raw_path else resolve_default_cert_cache()
+
+
 def _handle_record_certification(args: argparse.Namespace) -> int:
     manifest_path = Path(args.manifest)
     manifest = load_manifest(manifest_path)
     certifications = _evaluate_all_outcomes(manifest.by_id(), _load_outcomes_for_recording(args))
     report = write_certification_report(
-        cache_path=Path(args.cache_file),
+        cache_path=_resolve_cache_arg(args.cache_file),
         manifest_sha256=compute_manifest_sha256(manifest_path),
         certifications=certifications,
     )
@@ -204,7 +208,7 @@ def _handle_rotate(args: argparse.Namespace) -> int:
         manifest_path=Path(args.manifest),
         repo_paths=tuple(Path(p) for p in (args.repo or ())),
         apply=bool(args.apply),
-        cache_path=Path(args.cache_file),
+        cache_path=_resolve_cache_arg(args.cache_file),
     )
     summary = rotate_repositories(options)
     if args.json:
@@ -223,7 +227,7 @@ def _handle_export_lock(args: argparse.Namespace) -> int:
     result = export_lockfile(
         manifest_path=Path(args.manifest),
         output_path=Path(args.output),
-        cache_path=Path(args.cache_file),
+        cache_path=_resolve_cache_arg(args.cache_file),
         group=args.group,
     )
     if args.json:
@@ -263,6 +267,16 @@ def _add_group_flag(sub: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_cache_flag(sub: argparse.ArgumentParser) -> None:
+    sub.add_argument(
+        "--cache-file",
+        "--cert-cache",
+        dest="cache_file",
+        default=None,
+        help="Certification cache file path (defaults to XDG cache directory)",
+    )
+
+
 def _configure_subcommands(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     p_check = subparsers.add_parser("check", help="Inspect upstream OCI digests via HEAD/GET")
     _add_common_flags(p_check)
@@ -285,9 +299,7 @@ def _configure_subcommands(subparsers: argparse._SubParsersAction[argparse.Argum
     _add_common_flags(p_rec)
     p_rec.add_argument("--results", default="", help="JSON file of raw probe+Trivy results")
     p_rec.add_argument("--results-dir", default="", help="Directory of per-slot raw results")
-    p_rec.add_argument(
-        "--cache-file", default=str(DEFAULT_CERT_CACHE), help="Certification cache path"
-    )
+    _add_cache_flag(p_rec)
 
     p_rot = subparsers.add_parser("rotate", help="Dry-run or atomically apply certified rotations")
     _add_common_flags(p_rot)
@@ -295,17 +307,13 @@ def _configure_subcommands(subparsers: argparse._SubParsersAction[argparse.Argum
     mode.add_argument("--dry-run", action="store_true", help="Preview changes without writing")
     mode.add_argument("--apply", action="store_true", help="Apply certified changes atomically")
     p_rot.add_argument("--repo", action="append", required=True, help="Target local repo path")
-    p_rot.add_argument(
-        "--cache-file", default=str(DEFAULT_CERT_CACHE), help="Certification cache path"
-    )
+    _add_cache_flag(p_rot)
 
     p_lock = subparsers.add_parser("export-lock", help="Export deterministic fleet.lock.json")
     _add_common_flags(p_lock)
     _add_group_flag(p_lock)
     p_lock.add_argument("--output", default=str(DEFAULT_LOCK_OUTPUT), help="Output lockfile path")
-    p_lock.add_argument(
-        "--cache-file", default=str(DEFAULT_CERT_CACHE), help="Certification cache path"
-    )
+    _add_cache_flag(p_lock)
 
 
 def build_parser() -> argparse.ArgumentParser:

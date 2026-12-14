@@ -14,6 +14,7 @@ import pytest
 from fleet_sync.manifest import (
     DEFAULT_SKIP_PATHS,
     ManifestError,
+    TrivyGate,
     compute_manifest_sha256,
     load_manifest,
     load_strict_json,
@@ -202,3 +203,74 @@ def test_write_text_atomic_sets_mode_and_cleans_on_error(
     with pytest.raises(OSError, match="simulated replace failure"):
         write_text_atomic(target, "new")
     assert list(target.parent.glob("*.tmp")) == []
+
+
+def test_req_007_enterprise_governance_config_and_calm_architecture() -> None:
+    """REQ-007: .qa-11x.json enterprise v3 contract and valid FINOS CALM architecture."""
+    cfg_raw = Path(".qa-11x.json").read_text(encoding="utf-8")
+    cfg = load_strict_json(cfg_raw, source=".qa-11x.json")
+    assert cfg["schemaVersion"] == 3
+    assert cfg["tier"] == "enterprise"
+    assert cfg["tierConfirmedByUser"] is True
+    assert cfg["ruleZeroEphemeralDocker"] is True
+    assert cfg["roadmapPolicy"] == "living"
+    assert cfg["governanceDocs"]["ROADMAP.md"] == "enabled"
+    valid_states = {"enabled", "declined", "legacy_preserved"}
+    assert all(val in valid_states for val in cfg["governanceDocs"].values())
+
+    calm_path = Path("architecture/qa-11x-fleet-sync.calm.json")
+    calm = load_strict_json(calm_path.read_text(encoding="utf-8"), source=str(calm_path))
+    assert calm["$schema"] == "https://calm.finos.org/release/1.2/meta/calm.json"
+    node_ids = {node["unique-id"] for node in calm["nodes"]}
+    assert len(node_ids) >= 5
+    assert len(calm["relationships"]) >= 5
+    assert len(calm["controls"]) >= 4
+    for rel in calm["relationships"]:
+        conn = rel["relationship-type"]["connects"]
+        assert conn["source"]["node"] in node_ids
+        assert conn["destination"]["node"] in node_ids
+
+
+def test_manifest_serialization_and_digest_edge_guards() -> None:
+    """Kill surviving edge mutants in manifest.py."""
+    with pytest.raises(ManifestError, match="expected sha256"):
+        validate_digest("sha256:" + "A" * 64)
+    with pytest.raises(ManifestError, match="expected sha256"):
+        validate_digest(12345)
+
+    sinfallas_default = parse_manifest_data(
+        {
+            "schema_version": "1.0",
+            "images": [
+                {
+                    "id": "go-1",
+                    "repo": "sinfallas/base-go",
+                    "tag": "1.27",
+                    "digest": DIGEST_A,
+                    "required_platforms": ["linux/amd64"],
+                    "source_dir": "base-go",
+                    "trivy_gate": {"max_high": 1, "max_critical": 0},
+                }
+            ],
+        }
+    )
+    assert sinfallas_default.images[0].group == "qa-11x"
+    assert sinfallas_default.images[0].source_dir == "base-go"
+    assert sinfallas_default.images[0].trivy_gate == TrivyGate(max_high=1, max_critical=0)
+
+    with pytest.raises(ManifestError, match="must be a JSON object"):
+        parse_manifest_data(
+            {
+                "schema_version": "1.0",
+                "images": [
+                    {
+                        "id": "bad-gate",
+                        "repo": "alpine",
+                        "tag": "3.21",
+                        "digest": DIGEST_A,
+                        "required_platforms": ["linux/amd64"],
+                        "trivy_gate": "bad",
+                    }
+                ],
+            }
+        )

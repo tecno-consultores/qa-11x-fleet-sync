@@ -1,26 +1,44 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores) -->
 
-# 🛡️ Estrategia de Pruebas y Tablero (`TESTING.es.md`) — `qa-11x-fleet-sync` (`v0.1.0`)
+# 🛡️ Estrategia de Pruebas y Tablero (`TESTING.es.md`) — `qa-11x-fleet-sync`
 
-- **Tier QA-11X:** `standard`
-- **Stacks:** `python` (stdlib puro Python 3.15) + `bash-scripts`
-- **Rule Zero:** Todo linter, verificador de tipos, escáner de seguridad y prueba corre dentro de contenedores Docker efímeros no-root (`--rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true`), serializados 1 contenedor a la vez (`QA_MAX_CONCURRENT_CONTAINERS=1`).
+> 🌐 **Idioma:** [🇺🇸 English (Canonical)](TESTING.md) · **Español (Espejo 1:1)**
+
+- **Tier QA-11X:** `enterprise` (`.qa-11x.json` v3, `roadmapPolicy: "living"`)
+- **Stacks:** `python` (stdlib puro Python 3.15, `dependencies = []`) + `bash-scripts`
+- **Arquitectura y Spec:** [`architecture/qa-11x-fleet-sync.calm.json`](architecture/qa-11x-fleet-sync.calm.json) · [`docs/specs/features/v020-fleet-lock-and-enterprise.spec.md`](docs/specs/features/v020-fleet-lock-and-enterprise.spec.md)
+- **Rule Zero:** Todo linter, verificador de tipos, escáner de seguridad, suite unitaria, laboratorio embebido y compuerta de mutación corre dentro de contenedores Docker efímeros no-root (`--rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true`), serializados 1 contenedor a la vez (`QA_MAX_CONCURRENT_CONTAINERS=1`), con cero montaje de `/var/run/docker.sock`.
 
 ## Comandos de Verificación
 
 | Etapa | Comando | Servicio Docker | Compuerta |
 | :--- | :--- | :--- | :--- |
-| Lint y Análisis Estático | `make qa-lint` | `qa-python` + `qa-bash` | Ruff (`CC <= 5`), `mypy --strict`, Radon Grado A, Bandit 0 hallazgos, `shellcheck -x`, `shfmt -i 2 -ci -d`, modo `100755` |
-| Suite Unitaria Python | `make qa-unit` | `qa-python` | `pytest --cov=src/fleet_sync --cov-branch --cov-fail-under=95` (mocks/fixtures trimodales offline) |
-| Suite Unitaria Bash | `make qa-bats` | `qa-bash` | BATS-core + `kcov` rootless `>= 95%` (`.agents/.cache/coverage/bash.xml`) |
+| Lint y Análisis Estático | `make qa-lint` | `qa-python` + `qa-bash` | Ruff (`CC <= 5`, `max-args <= 4`), `mypy --strict`, Radon Grado A (`CC <= 5`, `MI >= A`), Bandit 0 hallazgos, `shellcheck -x`, `shfmt -i 2 -ci -d`, modo `100755` |
+| Suite Unitaria Python | `make qa-unit` | `qa-python` | `pytest --cov=src/fleet_sync --cov-branch --cov-fail-under=95` (incl. `test___main__.unit.py`, trazabilidad `REQ-001`..`REQ-007`) |
+| Suite Unitaria Bash | `make qa-bats` | `qa-bash` | BATS-core + `kcov` rootless `>= 95%` (`.agents/.cache/coverage/bash.xml`, symlink `readlink -f`, caché XDG, `--manifest` externo) |
+| Laboratorio Embebido Offline | `make qa-lab` | `qa-python` (`--network none`) | `tests/lab/verify_lab.py` — Virgen, Nominal (`R2`), Degradado y Mutantes Negativos (`SEC-PATH-01`, digest truncado, SSRF/redirección), `< 60s`, Zero-Footprint |
+| Pruebas de Mutación | `make qa-mutation` | `qa-python` (`--network none`) | `mutmut` offline en `/tmp` aislado exigiendo `MSI >= 80.0%` |
 | Pipeline Local Completo | `make qa-all` | `qa-python` + `qa-bash` | `qa-lint` + `qa-unit` secuenciales |
-| Verificación OCI en Vivo | `./scripts/fleet-sync.sh check` | `qa-python` (HEAD/GET en línea) | Consulta OCI Registry v2 real sobre las 32 entradas del manifiesto (`0` `BROKEN_404`) |
-| Limpieza Segura de Caché | `make qa-clean` | `alpine:3.21` | Purga cachés técnicas Nivel-1; preserva reportes e imágenes Docker |
+| Verificación OCI en Vivo | `./scripts/fleet-sync.sh check` | `qa-python` (HEAD/GET en línea) | Consulta OCI Registry v2 real sobre las `33` entradas del manifiesto (`0` `BROKEN_404`) |
+| Limpieza Segura de Caché | `make qa-clean` | `alpine:3.21` | Purga cachés técnicas Nivel-1 (`mutants`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`); preserva reportes e imágenes Docker |
+
+## Tablero Verificado (`v0.2.0` Ola 1)
+
+| Suite / Compuerta | Resultado Verificado | Umbral |
+| :--- | :--- | :---: |
+| Análisis Estático (`make qa-lint`) | `18` archivos Python limpios (`ruff`, `mypy --strict`, Radon Grado A CC/MI, Bandit `0`), `shellcheck`/`shfmt` `0`, `100755` | `0` errores |
+| Suite Unitaria Python (`make qa-unit`) | `92/92` aprobadas · **`99.42%`** cobertura de líneas y ramas | `>= 95.0%` |
+| Suite Unitaria Bash (`make qa-bats`) | `10/10` BATS aprobadas · **`99.19%`** cobertura `kcov` rootless | `>= 95.0%` |
+| Laboratorio Embebido Offline (`make qa-lab`) | Virgen + Nominal (`R2`) + Degradado + Mutantes · **`0.03s`** · Zero-Footprint | `< 60s` |
+| Pruebas de Mutación (`make qa-mutation`) | **`82.04%`** MSI (`2046` eliminados / `448` sobrevivientes / `0` timeout) | `>= 80.0%` |
+| Arquitectura, Spec y Seguridad | FINOS CALM `1.2` (`6` nodos / `6` rel. / `5` controles), EARS `7/7` `PASS`, `0` hallazgos STIG/OWASP | `0` bloqueos |
 
 ## Umbrales Mínimos
 
-- **Cobertura Unitaria Python:** `>= 95.0%` en líneas y ramas (`src/fleet_sync`).
+- **Cobertura Unitaria Python:** `>= 95.0%` en líneas y ramas (`src/fleet_sync`, incluyendo `__main__.py`).
 - **Cobertura Bash (`kcov`):** `>= 95.0%` en líneas (`scripts/fleet-sync.sh`).
+- **Pruebas de Mutación (`mutmut`):** `>= 80.0%` MSI offline (`make qa-mutation`).
+- **Laboratorio Embebido Offline:** `100%` verde sobre fixtures trimodales y mutantes negativos en `< 60s` con Zero-Footprint (`make qa-lab`).
 - **Complejidad y Tipado:** `CC <= 5` (Ruff `C901` + Radon Grado A), `max-args <= 4`, `mypy --strict` `0` errores.
-- **Seguridad:** Bandit `0` hallazgos, `audit_security_stig_owasp` `0` hallazgos `CRITICAL`/`HIGH`, compuerta Trivy `HIGH/CRITICAL = 0`.
+- **Seguridad y Gobernanza:** Bandit `0` hallazgos, `audit_security_stig_owasp` `0` hallazgos `CRITICAL`/`HIGH`, compuerta Trivy `HIGH/CRITICAL = 0`, FINOS CALM `1.2` válido y `verify_spec_conformance.py` `0` bloqueos.

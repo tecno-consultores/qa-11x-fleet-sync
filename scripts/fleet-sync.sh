@@ -7,7 +7,8 @@
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(dirname "${SCRIPT_PATH}")"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 PY_IMG="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653}"
@@ -59,19 +60,20 @@ require_docker() {
   command -v docker >/dev/null 2>&1 || die "Docker Engine is required on PATH (Rule Zero)."
 }
 
+resolve_cache_dir() {
+  printf '%s\n' "${FLEET_SYNC_CACHE_DIR:-${XDG_CACHE_HOME:-${HOME}/.cache}/qa-11x-fleet-sync}"
+}
+
 resolve_abs_file() {
   local raw="$1"
   [ -f "${raw}" ] || die "File not found: ${raw}"
-  local dir_part base_part
-  dir_part="$(cd "$(dirname "${raw}")" && pwd)"
-  base_part="$(basename "${raw}")"
-  printf '%s/%s\n' "${dir_part}" "${base_part}"
+  readlink -f "${raw}"
 }
 
 resolve_abs_dir() {
   local raw="$1"
   [ -d "${raw}" ] || die "Directory not found: ${raw}"
-  (cd "${raw}" && pwd)
+  readlink -f "${raw}"
 }
 
 run_python_container() {
@@ -300,7 +302,8 @@ cmd_verify_contracts() {
     run_single_candidate "${work_dir}/jobs/${slot}" "${trivy_cache}"
   done <"${work_dir}/jobs/index.txt"
 
-  local cache_dir="${FLEET_SYNC_CACHE_DIR:-${REPO_ROOT}/.agents/.cache}"
+  local cache_dir
+  cache_dir="$(resolve_cache_dir)"
   mkdir -p "${cache_dir}"
   chmod 0700 "${cache_dir}"
   run_python_container none \
@@ -367,9 +370,10 @@ cmd_rotate() {
   local mount_args=(-v "${manifest_dir}:/manifest-dir:${mount_mode}")
   cli_args+=(--manifest "/manifest-dir/${manifest_base}")
 
-  local cache_dir="${FLEET_SYNC_CACHE_DIR:-${REPO_ROOT}/.agents/.cache}"
+  local cache_dir
+  cache_dir="$(resolve_cache_dir)"
   if [ -d "${cache_dir}" ]; then
-    mount_args+=(-v "${cache_dir}:/cert-cache:ro")
+    mount_args+=(-v "${cache_dir}:/cert-cache:${mount_mode}")
     cli_args+=(--cache-file /cert-cache/fleet-certification.json)
   else
     cli_args+=(--cache-file /tmp/missing-fleet-certification.json)
@@ -392,7 +396,7 @@ cmd_rotate() {
 
 cmd_export_lock() {
   local manifest="${REPO_ROOT}/fleet-manifest.json"
-  local output="${REPO_ROOT}/dist/fleet.lock.json"
+  local output="dist/fleet.lock.json"
   local json_mode=0
   local group_args=()
   while [ "$#" -gt 0 ]; do
@@ -430,7 +434,8 @@ cmd_export_lock() {
 
   local mount_args=(-v "${abs_manifest}:/config/fleet-manifest.json:ro" -v "${out_dir}:/out:rw")
   local cli_args=(export-lock --manifest /config/fleet-manifest.json --output "/out/${out_base}" ${group_args[@]+"${group_args[@]}"})
-  local cache_dir="${FLEET_SYNC_CACHE_DIR:-${REPO_ROOT}/.agents/.cache}"
+  local cache_dir
+  cache_dir="$(resolve_cache_dir)"
   if [ -d "${cache_dir}" ]; then
     mount_args+=(-v "${cache_dir}:/cert-cache:ro")
     cli_args+=(--cache-file /cert-cache/fleet-certification.json)

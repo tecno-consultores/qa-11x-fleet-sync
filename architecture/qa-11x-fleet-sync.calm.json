@@ -1,0 +1,345 @@
+{
+  "$schema": "https://calm.finos.org/release/1.2/meta/calm.json",
+  "metadata": [
+    {
+      "qa-11x": {
+        "standard": "QA-11X v3.20",
+        "version": "0.1.0",
+        "project": "qa-11x-fleet-sync",
+        "tier": "enterprise",
+        "owner": "Tecno Consultores"
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "unique-id": "local-operator",
+      "node-type": "actor",
+      "name": "Local Operator (QA-GIT-GATE-01)",
+      "description": "Human operator executing local fleet checks, contract certification, atomic rotations, and lockfile exports with zero automated git push.",
+      "interfaces": [
+        {
+          "unique-id": "operator-cli-shell"
+        }
+      ]
+    },
+    {
+      "unique-id": "fleet-sync-host-wrapper",
+      "node-type": "service",
+      "name": "Rule Zero Host Wrapper (scripts/fleet-sync.sh)",
+      "description": "Executable (100755) Bash host wrapper resolving dual-mode Git-clone/.deb roots via readlink -f, orchestrating 1 ephemeral container at a time with zero /var/run/docker.sock mounts.",
+      "interfaces": [
+        {
+          "unique-id": "wrapper-cli-entrypoint"
+        },
+        {
+          "unique-id": "wrapper-python-dispatch"
+        },
+        {
+          "unique-id": "wrapper-runner-dispatch"
+        }
+      ]
+    },
+    {
+      "unique-id": "fleet-sync-python-engine",
+      "node-type": "service",
+      "name": "Pure Python 3.15 Stdlib Engine (src/fleet_sync)",
+      "description": "Zero-dependency Python 3.15 stdlib OCI verifier, certification cache manager (R2 atomic re-anchoring), atomic @sha256 rotator with git safe.directory, and fleet.lock.json v1.0 exporter.",
+      "interfaces": [
+        {
+          "unique-id": "engine-cli-stdin"
+        },
+        {
+          "unique-id": "engine-oci-https-client"
+        },
+        {
+          "unique-id": "engine-local-fs-io"
+        }
+      ]
+    },
+    {
+      "unique-id": "oci-container-registries",
+      "node-type": "system",
+      "name": "Upstream OCI Registry v2 Endpoints",
+      "description": "Public OCI Registry v2 endpoints (Docker Hub, GHCR, MCR) audited via HTTPS HEAD/GET with cross-host Authorization stripping and private/link-local WWW-Authenticate realm SSRF blocking.",
+      "interfaces": [
+        {
+          "unique-id": "oci-registry-v2-https"
+        }
+      ]
+    },
+    {
+      "unique-id": "trivy-and-candidate-runners",
+      "node-type": "system",
+      "name": "Serialized Ephemeral Candidate & Trivy Runners",
+      "description": "Non-root read-only candidate containers (--network none, arbitrary UID probes) and pinned aquasec/trivy scanner enforcing HIGH/CRITICAL = 0 sequentially (QA_MAX_CONCURRENT_CONTAINERS=1).",
+      "interfaces": [
+        {
+          "unique-id": "runner-docker-cli"
+        },
+        {
+          "unique-id": "runner-workdir-io"
+        }
+      ]
+    },
+    {
+      "unique-id": "local-xdg-and-repo-store",
+      "node-type": "database",
+      "name": "Local Manifest, XDG Cache & Target Repositories",
+      "description": "Local filesystem boundary storing fleet-manifest.json, XDG fleet-certification.json (mode 0600, R2 re-anchored), target Git repositories under SEC-PATH-01, and deterministic dist/fleet.lock.json v1.0.",
+      "interfaces": [
+        {
+          "unique-id": "local-posix-files"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "rel-operator-to-wrapper",
+      "description": "Local operator invokes scripts/fleet-sync.sh (or symlinked /usr/bin/qa-11x-fleet-sync) as a non-root user.",
+      "metadata": {
+        "protocol": "CLI",
+        "transport": "POSIX Bash"
+      },
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "local-operator",
+            "interfaces": [
+              "operator-cli-shell"
+            ]
+          },
+          "destination": {
+            "node": "fleet-sync-host-wrapper",
+            "interfaces": [
+              "wrapper-cli-entrypoint"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-wrapper-to-python-engine",
+      "description": "Host wrapper launches pinned sinfallas/base-python-uv:3.15 (--rm --read-only --cap-drop=ALL, --network none for offline commands) with /app:ro and scoped XDG cache mounts.",
+      "metadata": {
+        "protocol": "CLI",
+        "transport": "Docker CLI (Rule Zero)"
+      },
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "fleet-sync-host-wrapper",
+            "interfaces": [
+              "wrapper-python-dispatch"
+            ]
+          },
+          "destination": {
+            "node": "fleet-sync-python-engine",
+            "interfaces": [
+              "engine-cli-stdin"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-wrapper-to-candidate-runners",
+      "description": "Host wrapper executes candidate non-root checks, declarative runtime probes (--network none), and Trivy scans strictly 1 container at a time without mounting docker.sock.",
+      "metadata": {
+        "protocol": "CLI",
+        "transport": "Docker CLI (Serialized 1 Container)"
+      },
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "fleet-sync-host-wrapper",
+            "interfaces": [
+              "wrapper-runner-dispatch"
+            ]
+          },
+          "destination": {
+            "node": "trivy-and-candidate-runners",
+            "interfaces": [
+              "runner-docker-cli"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-python-engine-to-oci",
+      "description": "HTTPS-only OCI Registry v2 HEAD/GET queries with cross-host Authorization header stripping and private/link-local WWW-Authenticate realm SSRF rejection.",
+      "protocol": "HTTPS",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "fleet-sync-python-engine",
+            "interfaces": [
+              "engine-oci-https-client"
+            ]
+          },
+          "destination": {
+            "node": "oci-container-registries",
+            "interfaces": [
+              "oci-registry-v2-https"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-python-engine-to-local-store",
+      "description": "Atomic temp-file + os.replace writes to target repositories, external --manifest, XDG fleet-certification.json (0600, R2 re-anchored), and dist/fleet.lock.json (schema_version 1.0).",
+      "metadata": {
+        "protocol": "POSIX",
+        "transport": "Atomic File Replace"
+      },
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "fleet-sync-python-engine",
+            "interfaces": [
+              "engine-local-fs-io"
+            ]
+          },
+          "destination": {
+            "node": "local-xdg-and-repo-store",
+            "interfaces": [
+              "local-posix-files"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "unique-id": "rel-runners-to-local-store",
+      "description": "Candidate probes and Trivy write per-slot verification results into an ephemeral host workdir evaluated fail-closed by record-certification.",
+      "metadata": {
+        "protocol": "POSIX",
+        "transport": "Ephemeral Workdir"
+      },
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "trivy-and-candidate-runners",
+            "interfaces": [
+              "runner-workdir-io"
+            ]
+          },
+          "destination": {
+            "node": "local-xdg-and-repo-store",
+            "interfaces": [
+              "local-posix-files"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "controls": {
+    "rule-zero-ephemeral-docker": {
+      "description": "All execution, linting, testing, embedded lab, and mutation gates run inside @sha256-pinned non-root ephemeral containers serialized 1 container at a time with zero /var/run/docker.sock mounts and 100755 script mode parity (QA-GIT-MODE-01).",
+      "nodes": [
+        "fleet-sync-host-wrapper",
+        "fleet-sync-python-engine",
+        "trivy-and-candidate-runners"
+      ],
+      "relationships": [
+        "rel-wrapper-to-python-engine",
+        "rel-wrapper-to-candidate-runners"
+      ],
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "QA-RULE-ZERO",
+            "name": "Rule Zero Ephemeral Non-Root Execution & Zero Docker Socket",
+            "description": "Enforce --rm --restart=no --cap-drop=ALL --security-opt=no-new-privileges:true, host-side non-root guard, 100755 wrapper permissions, and zero docker.sock container mounts."
+          }
+        }
+      ]
+    },
+    "oci-ssrf-and-redirect-guard": {
+      "description": "Strict HTTPS-only OCI client stripping Authorization headers across scheme/host/port redirects and rejecting localhost plus private, loopback, link-local, multicast, reserved, unspecified, and IPv4-mapped private IP literals on WWW-Authenticate realms.",
+      "nodes": [
+        "fleet-sync-python-engine",
+        "oci-container-registries"
+      ],
+      "relationships": [
+        "rel-python-engine-to-oci"
+      ],
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "SEC-SSRF-01",
+            "name": "OCI Redirect Credential Stripping & Realm SSRF Prevention",
+            "description": "Reject non-HTTPS URLs, strip Authorization on cross-origin HTTPS redirects, and fail closed on non-global or localhost Bearer auth realm hosts."
+          }
+        }
+      ]
+    },
+    "certified-rotation-and-r2-lockfile": {
+      "description": "Fail-closed PASSED certification gate (24h TTL, canonical summary_sha256) with atomic R2 manifest_sha256 re-anchoring after rotate --apply so immediate export-lock emits certified:true in frozen fleet.lock.json schema_version 1.0.",
+      "nodes": [
+        "fleet-sync-python-engine",
+        "local-xdg-and-repo-store"
+      ],
+      "relationships": [
+        "rel-python-engine-to-local-store",
+        "rel-runners-to-local-store"
+      ],
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "QA-FLEET-R2",
+            "name": "Fail-Closed Certification Gate & R2 Lockfile Continuity",
+            "description": "Block rotate --apply without matching unexpired PASSED certification and atomically re-anchor manifest_sha256 (0600) on manifest updates."
+          }
+        }
+      ]
+    },
+    "sec-path-01-and-safe-directory": {
+      "description": "Strict SEC-PATH-01 repository containment rejecting symlinks, path traversal, and duplicate JSON keys while passing -c safe.directory=<repo_root> to git ls-files -z.",
+      "nodes": [
+        "fleet-sync-python-engine",
+        "local-xdg-and-repo-store"
+      ],
+      "relationships": [
+        "rel-python-engine-to-local-store"
+      ],
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "SEC-PATH-01",
+            "name": "Path Containment, Duplicate-Key Rejection & Git Safe Directory",
+            "description": "Reject duplicate JSON keys, prevent symlink or traversal escapes outside repository roots, and avoid silent untracked fallback under container UID mismatches."
+          }
+        }
+      ]
+    },
+    "git-closure-human-gate": {
+      "description": "100% local operator sovereignty (QA-GIT-GATE-01): read-only verification CI with SHA-40 pinned actions, zero remote rotation bots, and zero automated git push.",
+      "nodes": [
+        "local-operator",
+        "fleet-sync-host-wrapper"
+      ],
+      "relationships": [
+        "rel-operator-to-wrapper"
+      ],
+      "requirements": [
+        {
+          "requirement-url": "https://calm.finos.org/release/1.2/meta/control-requirement.json",
+          "config": {
+            "control-id": "QA-GIT-GATE-01",
+            "name": "Local Sovereignty & Verification-Only CI Gate",
+            "description": "Restrict CI workflows to read-only linting and offline tests while requiring explicit human approval for local commits and pushes."
+          }
+        }
+      ]
+    }
+  }
+}
