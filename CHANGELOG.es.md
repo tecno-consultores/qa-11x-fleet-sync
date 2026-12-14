@@ -7,6 +7,8 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Agregado
 - Especificación funcional EARS aprobada ([`docs/specs/features/v020-fleet-lock-and-enterprise.spec.md`](docs/specs/features/v020-fleet-lock-and-enterprise.spec.md)) y modelo de arquitectura FINOS CALM `1.2` válido ([`architecture/qa-11x-fleet-sync.calm.json`](architecture/qa-11x-fleet-sync.calm.json)).
 - Laboratorio embebido offline en `tests/lab/` (`fixtures/{virgin,nominal,degraded}`, `mutants/` adversarios, `verify_lab.py`) conectado a `make qa-lab` (`< 60s`, `--network none`, Zero-Footprint).
