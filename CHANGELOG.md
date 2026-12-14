@@ -8,6 +8,7 @@ All notable changes to **qa-11x-fleet-sync** are documented in this file (Keep a
 ## [Unreleased]
 
 ### Added
+- Bilingual community governance files ([`CONTRIBUTING.md`](CONTRIBUTING.md) / [`CONTRIBUTING.es.md`](CONTRIBUTING.es.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) / [`CODE_OF_CONDUCT.es.md`](CODE_OF_CONDUCT.es.md)).
 - Bilingual Living Roadmap ([`ROADMAP.md`](ROADMAP.md) and [`ROADMAP.es.md`](ROADMAP.es.md)) tracking milestones from `v0.2.0` through `v1.0.0`.
 - First-party vs third-party catalog grouping (`"group": "qa-11x" | "third-party"`), `"source_dir"` provenance linking every `qa-11x` image to its `docker-qa/` repository, and `--group` filtering across `check`, `plan-contracts`, `verify-contracts`, and `export-lock`.
 

@@ -8,6 +8,7 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 ## [Unreleased]
 
 ### Agregado
+- Documentos bilingües de gobernanza comunitaria ([`CONTRIBUTING.md`](CONTRIBUTING.md) / [`CONTRIBUTING.es.md`](CONTRIBUTING.es.md) y [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) / [`CODE_OF_CONDUCT.es.md`](CODE_OF_CONDUCT.es.md)).
 - Hoja de Ruta Viva bilingüe ([`ROADMAP.md`](ROADMAP.md) y [`ROADMAP.es.md`](ROADMAP.es.md)) con hitos desde `v0.2.0` hasta `v1.0.0`.
 - Separación por grupos en el catálogo (`"group": "qa-11x" | "third-party"`), metadato `"source_dir"` vinculando cada imagen `qa-11x` a su repositorio en `docker-qa/`, y filtro `--group` en `check`, `plan-contracts`, `verify-contracts` y `export-lock`.
 
