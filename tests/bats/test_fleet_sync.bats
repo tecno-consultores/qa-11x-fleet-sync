@@ -53,7 +53,7 @@ case "${sub}" in
     cmd_str="$*"
     case "${cmd_str}" in
       *"-m fleet_sync --version"*)
-        echo "qa-11x-fleet-sync 0.2.0"
+        echo "qa-11x-fleet-sync 1.0.0"
         exit 0
         ;;
       *"-m fleet_sync check"*)
@@ -159,7 +159,7 @@ teardown() {
 @test "version and missing docker guard work cleanly" {
   run "${SCRIPT}" --version
   [ "${status}" -eq 0 ]
-  [[ "${output}" == *"0.2.0"* ]]
+  [[ "${output}" == *"1.0.0"* ]]
   grep -q -- '--network none' "${MOCK_LOG}"
 
   run env PATH="/usr/bin:/bin" "${SCRIPT}" --version
@@ -293,7 +293,10 @@ teardown() {
   : >"${MOCK_LOG}"
   out_file="${WORK_TMP}/xdg-out/fleet.lock.json"
   run env -u FLEET_SYNC_CACHE_DIR XDG_CACHE_HOME="${xdg_home}" \
+    FLEET_SIGNING_KEY="mock-hmac-secret-value" \
     "${link_bin}" export-lock --manifest "${ext_manifest}" --output "${out_file}"
   [ "${status}" -eq 0 ]
   grep -q -- "${expected_cache}:/cert-cache:ro" "${MOCK_LOG}"
+  grep -q -- '-e FLEET_SIGNING_KEY' "${MOCK_LOG}"
+  ! grep -q 'mock-hmac-secret-value' "${MOCK_LOG}"
 }

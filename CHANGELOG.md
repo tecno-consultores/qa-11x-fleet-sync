@@ -7,6 +7,19 @@ All notable changes to **qa-11x-fleet-sync** are documented in this file (Keep a
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
+### Added
+- Registered the real multi-arch (`linux/amd64`, `linux/arm64`) Docker Hub digests of `sinfallas/qa-11x-hub-api:1.0.0` (`sha256:77123579...`) and `sinfallas/qa-11x-hub-web:1.0.0` (`sha256:6c09185c...`) in `fleet-manifest.json` (`35` images total: `19` `qa-11x` + `16` `third-party`).
+- Deterministic `.sha256` sidecar (`fleet.lock.json.sha256` in `sha256sum -c` format) and optional keyed HMAC-SHA256 attestation sidecar (`fleet.lock.json.hmac`, mode `0600`, controlled by `FLEET_SIGNING_KEY` env var) emitted atomically during `export-lock`, plus fail-closed `verify_lockfile_sidecars(...)` verifier.
+- Optional keyed HMAC-SHA256 sealing (`hmac_sha256`) for `fleet-certification.json` in `src/fleet_sync/cert_cache.py`, automatically recomputed across `R2` `reanchor_certification_manifest(...)` and verified fail-closed via `hmac.compare_digest` (pure Python 3.15 stdlib, `dependencies = []`, `CC <= 5`).
+- Local Rule Zero Debian/Ubuntu packaging target `make build-deb` (`packaging/deb/control.in`, `Architecture: all`, `/usr/bin/qa-11x-fleet-sync` → `/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh`, `dist/qa-11x-fleet-sync_1.0.0_all.deb` + `dist/SHA256SUMS` + offline `.deb` extraction smoke test).
+- Opt-in local post-build hook snippet [`docs/buildqa-hook.sh.example`](docs/buildqa-hook.sh.example) running `check --group qa-11x` + `verify-contracts --group qa-11x` locally under `QA-GIT-GATE-01`.
+
+### Changed
+- Forwarded optional `FLEET_SIGNING_KEY` by env var name (`-e FLEET_SIGNING_KEY`, never exposing values in `argv`) inside `scripts/fleet-sync.sh` (`100755`, `99.20%` `kcov` coverage).
+- Graduated Milestones 1–3 (`v0.2.0–v1.0.0`) to `1.0.0` across `pyproject.toml`, `src/fleet_sync/__init__.py`, `architecture/qa-11x-fleet-sync.calm.json`, and bilingual documentation (`96/96` Pytest `99.47%` cov, `82.51%` `mutmut` MSI, `make qa-lab` Zero-Footprint).
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

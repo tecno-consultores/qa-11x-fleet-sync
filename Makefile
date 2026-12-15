@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 # Rule Zero Makefile — 100% ephemeral non-root Docker execution.
 
-.PHONY: help qa-lint qa-unit qa-bats qa-lab qa-mutation qa-all qa-clean clean
+.PHONY: help qa-lint qa-unit qa-bats qa-lab qa-mutation build-deb qa-all qa-clean clean
 
 COMPOSE_FILE ?= docker-compose.qa.yml
 PROJECT_DIR ?= $(CURDIR)
@@ -18,6 +18,7 @@ help:
 	@echo "  make qa-bats     - BATS-core + rootless kcov (>=95% cov)"
 	@echo "  make qa-lab      - Embedded offline laboratory (trimodal + mutants, <60s, Zero-Footprint)"
 	@echo "  make qa-mutation - Offline mutmut mutation testing (MSI >= 80%)"
+	@echo "  make build-deb   - Local Rule Zero Debian/Ubuntu .deb packaging (Architecture: all) + SHA256SUMS + smoke"
 	@echo "  make qa-all      - Full local QA verification (qa-lint + qa-unit)"
 	@echo "  make qa-clean    - Remove Level-1 technical caches (preserves reports and Docker images)"
 
@@ -95,6 +96,49 @@ qa-mutation:
 		(mutmut results --all true >"$$res_file" 2>&1 || mutmut results >"$$res_file" 2>&1); \
 		python3 -c "import re, sys; raw = sys.stdin.read(); keys = (\"killed\", \"survived\", \"timeout\", \"suspicious\", \"skipped\", \"not checked\", \"caught by type check\", \"no tests\"); alias = {\"not checked\": \"not_checked\", \"not_checked\": \"not_checked\", \"caught by type check\": \"killed\", \"no tests\": \"survived\"}; c = {\"killed\": 0, \"survived\": 0, \"timeout\": 0, \"suspicious\": 0, \"skipped\": 0, \"not_checked\": 0}; [c.__setitem__(alias.get(k, k), c[alias.get(k, k)] + 1) for ln in raw.splitlines() for k in (next((x for x in keys if ln.strip().lower().endswith(\": \" + x) or ln.strip().lower().endswith(\" \" + x)), None),) if k]; sum(c.values()) == 0 and [c.__setitem__(alias.get(k, k), c[alias.get(k, k)] + int(m.group(1))) for k in keys for m in re.finditer(r\"^\s*\" + re.escape(k) + r\"\s*:\s*(\d+)\s*(?:\r?\n|\Z)\", raw, re.I | re.M)]; k, sv, sp, to = c[\"killed\"], c[\"survived\"], c[\"suspicious\"], c[\"timeout\"]; ev = k + sv + sp; ev <= 0 and sys.exit(\"0 evaluable mutants\"); msi = (k / ev) * 100.0; tag = \"PASS\" if msi >= 80.0 else \"FAIL\"; print(f\"[qa-mutation] {tag} MSI={msi:.2f}% (min=80.0% | killed={k}, survived={sv}, suspicious={sp}, timeout={to})\"); sys.exit(0 if msi >= 80.0 else 1)" <"$$res_file"'
 	@echo "✅ [qa-mutation] Compuerta de mutación >= 80% MSI certificada."
+
+build-deb:
+	@echo "📦 [build-deb] Empaquetado local .deb (Architecture: all) + SHA256SUMS en Docker efímero..."
+	@mkdir -p dist
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" qa-python bash -euo pipefail -c '\
+		ver="$$(python3 -c "import tomllib; print(tomllib.load(open(\"pyproject.toml\", \"rb\"))[\"project\"][\"version\"])")"; \
+		stage="/tmp/deb-stage"; \
+		rm -rf "$$stage"; \
+		mkdir -p "$$stage/DEBIAN" "$$stage/usr/bin" \
+			"$$stage/usr/share/qa-11x-fleet-sync/src/fleet_sync" \
+			"$$stage/usr/share/qa-11x-fleet-sync/scripts"; \
+		sed "s/@VERSION@/$$ver/g" packaging/deb/control.in >"$$stage/DEBIAN/control"; \
+		chmod 0644 "$$stage/DEBIAN/control"; \
+		cp src/fleet_sync/*.py "$$stage/usr/share/qa-11x-fleet-sync/src/fleet_sync/"; \
+		chmod 0644 "$$stage/usr/share/qa-11x-fleet-sync/src/fleet_sync/"*.py; \
+		cp scripts/fleet-sync.sh "$$stage/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh"; \
+		chmod 0755 "$$stage/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh"; \
+		cp fleet-manifest.json LICENSE README.md README.es.md "$$stage/usr/share/qa-11x-fleet-sync/"; \
+		chmod 0644 "$$stage/usr/share/qa-11x-fleet-sync/fleet-manifest.json" "$$stage/usr/share/qa-11x-fleet-sync/LICENSE" "$$stage/usr/share/qa-11x-fleet-sync/README.md" "$$stage/usr/share/qa-11x-fleet-sync/README.es.md"; \
+		ln -s "../share/qa-11x-fleet-sync/scripts/fleet-sync.sh" "$$stage/usr/bin/qa-11x-fleet-sync"; \
+		deb_name="qa-11x-fleet-sync_$${ver}_all.deb"; \
+		dpkg-deb --build --root-owner-group "$$stage" "dist/$${deb_name}"; \
+		(cd dist && sha256sum "$${deb_name}" > SHA256SUMS); \
+		rm -rf "$$stage"'
+	@echo "🧪 [build-deb] Smoke test offline de instalación .deb en Docker efímero..."
+	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" qa-bash bash -euo pipefail -c '\
+		(cd dist && sha256sum -c SHA256SUMS); \
+		deb_file="$$(awk "{print \$$2}" dist/SHA256SUMS | head -n 1)"; \
+		info="$$(dpkg-deb --info "dist/$${deb_file}")"; \
+		printf "%s\n" "$$info" | grep -q "Architecture: all"; \
+		printf "%s\n" "$$info" | grep -q "Recommends: docker.io | docker-ce-cli"; \
+		contents="$$(dpkg-deb --contents "dist/$${deb_file}")"; \
+		printf "%s\n" "$$contents" | grep -q "/usr/bin/qa-11x-fleet-sync"; \
+		printf "%s\n" "$$contents" | grep -q "/usr/share/qa-11x-fleet-sync/fleet-manifest.json"; \
+		smoke="/tmp/deb-smoke"; rm -rf "$$smoke" && mkdir -p "$$smoke"; \
+		dpkg-deb -x "dist/$${deb_file}" "$$smoke"; \
+		test -L "$$smoke/usr/bin/qa-11x-fleet-sync"; \
+		test -x "$$smoke/usr/bin/qa-11x-fleet-sync"; \
+		resolved="$$(readlink -f "$$smoke/usr/bin/qa-11x-fleet-sync")"; \
+		test "$$resolved" = "$$smoke/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh"; \
+		"$$smoke/usr/bin/qa-11x-fleet-sync" --help | grep -q "export-lock"; \
+		rm -rf "$$smoke"'
+	@echo "✅ [build-deb] Paquete .deb y SHA256SUMS verificados offline."
 
 qa-all: qa-lint qa-unit
 	@echo "✅ [qa-all] Suite completa QA-11X certificada."

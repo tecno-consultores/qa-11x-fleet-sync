@@ -20,19 +20,21 @@
 | Embedded Offline Lab | `make qa-lab` | `qa-python` (`--network none`) | `tests/lab/verify_lab.py` — Virgin, Nominal (`R2`), Degraded & Negative Mutants (`SEC-PATH-01`, truncated digest, SSRF/redirect), `< 60s`, Zero-Footprint |
 | Mutation Testing | `make qa-mutation` | `qa-python` (`--network none`) | Offline `mutmut` in isolated `/tmp` workspace enforcing `MSI >= 80.0%` |
 | Full Local Pipeline | `make qa-all` | `qa-python` + `qa-bash` | Sequential `qa-lint` + `qa-unit` |
-| Live OCI Verification | `./scripts/fleet-sync.sh check` | `qa-python` (online HEAD/GET) | Real OCI Registry v2 check across all `33` manifest entries (`0` `BROKEN_404`) |
+| Local `.deb` Packaging | `make build-deb` | `qa-python` + `qa-bash` | Builds `dist/qa-11x-fleet-sync_1.0.0_all.deb` + `SHA256SUMS` and runs offline extraction + `readlink -f` `--help` smoke |
+| Live OCI Verification | `./scripts/fleet-sync.sh check` | `qa-python` (online HEAD/GET) | Real OCI Registry v2 check across all `35` manifest entries (`0` `BROKEN_404`) |
 | Safe Cache Cleanup | `make qa-clean` | `alpine:3.21` | Removes Level-1 technical caches (`mutants`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`); preserves reports and Docker images |
 
-## Verified Scoreboard (`v0.2.0` Wave 1)
+## Verified Scoreboard (`v1.0.0` Wave 3)
 
 | Suite / Gate | Verified Result | Threshold |
 | :--- | :--- | :---: |
 | Static Analysis (`make qa-lint`) | `18` Python files clean (`ruff`, `mypy --strict`, Radon Grade A CC/MI, Bandit `0`), `shellcheck`/`shfmt` `0`, `100755` | `0` errors |
-| Python Unit Suite (`make qa-unit`) | `92/92` passed · **`99.42%`** line & branch coverage | `>= 95.0%` |
-| Bash Unit Suite (`make qa-bats`) | `10/10` BATS passed · **`99.19%`** rootless `kcov` coverage | `>= 95.0%` |
-| Embedded Offline Lab (`make qa-lab`) | Virgin + Nominal (`R2`) + Degraded + Mutants · **`0.03s`** · Zero-Footprint | `< 60s` |
-| Mutation Testing (`make qa-mutation`) | **`82.04%`** MSI (`2046` killed / `448` survived / `0` timeout) | `>= 80.0%` |
-| Architecture, Spec & Security | FINOS CALM `1.2` (`6` nodes / `6` rels / `5` controls), EARS `7/7` `PASS`, `0` STIG/OWASP findings | `0` blockers |
+| Python Unit Suite (`make qa-unit`) | `96/96` passed · **`99.47%`** line & branch coverage (`cert_cache.py` & `lockfile.py` `100%`) | `>= 95.0%` |
+| Bash Unit Suite (`make qa-bats`) | `10/10` BATS passed · **`99.20%`** rootless `kcov` coverage (`248/250`) | `>= 95.0%` |
+| Embedded Offline Lab (`make qa-lab`) | Virgin + Nominal (`R2` + `.sha256` sidecar/tamper) + Degraded + Mutants · **`< 1s`** · Zero-Footprint | `< 60s` |
+| Mutation Testing (`make qa-mutation`) | **`82.51%`** MSI (`2274` killed / `482` survived / `0` timeout) | `>= 80.0%` |
+| Local `.deb` Packaging (`make build-deb`) | `qa-11x-fleet-sync_1.0.0_all.deb` + `SHA256SUMS` + offline extraction smoke `PASS` | `0` errors |
+| Architecture, Spec & Security | FINOS CALM `1.2` (`1.0.0`), `35` catalog images, `0` STIG/OWASP findings | `0` blockers |
 
 ## Minimum Thresholds
 

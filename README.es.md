@@ -14,7 +14,7 @@
 **Verificador local-first de digests OCI, certificador de contratos en tiempo de ejecución y rotador atómico de `@sha256:` para la flota de contenedores Docker de [QA-11X](https://github.com/tecno-consultores/qa-11x).**
 
 > **Modelo de Uso Independiente (Importante):**
-> - **Clonar o Instalar Aparte:** Clona `qa-11x-fleet-sync` fuera de tus repositorios de aplicación (o instala el paquete opcional `.deb` `Architecture: all` planificado en `v0.3.0`). **Nunca incrustes ni copies esta herramienta dentro de repositorios de usuario.**
+> - **Clonar o Instalar Aparte:** Clona `qa-11x-fleet-sync` fuera de tus repositorios de aplicación (o genera/instala el paquete local opcional `.deb` `Architecture: all` vía `make build-deb`). **Nunca incrustes ni copies esta herramienta dentro de repositorios de usuario.**
 > - **Cero PyPI y Cero Integración Circular en la Imagen Base:** Biblioteca estándar pura de Python 3.15 (`dependencies = []`, sin publicación en PyPI). **Nunca se integra dentro de `sinfallas/base-python-uv:3.15`** para evitar dependencia circular con la propia imagen base que audita.
 > - **Ejecución Externa sobre Repositorios Objetivo:** Invócala desde tu copia independiente (o `/usr/bin/qa-11x-fleet-sync` mediante `readlink -f`) apuntando a repositorios y manifiestos externos:
 >   `./scripts/fleet-sync.sh <check|verify-contracts|rotate|export-lock> [--manifest <ruta>] [--repo <ruta>]`
@@ -52,7 +52,7 @@ Fijar imágenes Docker por digest OCI multi-arquitectura (`@sha256:...`) es obli
 
 ### 1. Verificar todos los digests fijados (`~2–3s`, cero pulls)
 
-Consulta la API OCI Registry v2 en vivo (peticiones `HEAD`, sin consumir cuota de pulls en Docker Hub) para las `33` imágenes declaradas en `fleet-manifest.json` (`17` `qa-11x` + `16` `third-party`):
+Consulta la API OCI Registry v2 en vivo (peticiones `HEAD`, sin consumir cuota de pulls en Docker Hub) para las `35` imágenes declaradas en `fleet-manifest.json` (`19` `qa-11x` + `16` `third-party`):
 
 ```bash
 ./scripts/fleet-sync.sh check [--group qa-11x|third-party] [--manifest <ruta>]
@@ -100,7 +100,7 @@ Después de `--apply`, ejecuta tu certificación local normal (`make qa-all` / `
 
 ### 4. Exportar lockfile determinista congelado (`export-lock`)
 
-Genera un archivo determinista `dist/fleet.lock.json` (`schema_version: "1.0"`, conservando `certified: true` y `certified_at` inmediatamente tras `rotate --apply`) consumido por `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ci-adapters` y `qa-11x doctor` opt-in:
+Genera un archivo determinista `dist/fleet.lock.json` (`schema_version: "1.0"`, conservando `certified: true` y `certified_at` inmediatamente tras `rotate --apply`) junto a `dist/fleet.lock.json.sha256` (y sidecar opcional `.hmac` con `FLEET_SIGNING_KEY`) consumido por `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ci-adapters` y `qa-11x doctor --fleet-lock`:
 
 ```bash
 ./scripts/fleet-sync.sh export-lock --output dist/fleet.lock.json
@@ -110,7 +110,7 @@ Genera un archivo determinista `dist/fleet.lock.json` (`schema_version: "1.0"`, 
 
 ## Catálogo Declarativo (`fleet-manifest.json`)
 
-`fleet-manifest.json` (`schema_version: "1.0"`) es la Fuente Única de Verdad para las `33` imágenes fijadas alineadas con los `12` repositorios activos de `docker-qa` (`17` entradas `"group": "qa-11x"` con trazabilidad `"source_dir"` + `16` sidecars `"group": "third-party"`).
+`fleet-manifest.json` (`schema_version: "1.0"`) es la Fuente Única de Verdad para las `35` imágenes fijadas alineadas con los `12` repositorios activos de `docker-qa` más `qa-11x-hub` (`19` entradas `"group": "qa-11x"` con trazabilidad `"source_dir"` + `16` sidecars `"group": "third-party"`). Snippet local opt-in post-build: [`docs/buildqa-hook.sh.example`](docs/buildqa-hook.sh.example).
 
 ---
 
@@ -126,6 +126,7 @@ make qa-lint      # ruff (CC <= 5), mypy --strict, radon Grado A, bandit, shellc
 make qa-unit      # pytest (>= 95% líneas y ramas) + BATS + kcov rootless (>= 95%)
 make qa-lab       # laboratorio embebido offline (trimodal + mutantes, < 60s, Zero-Footprint)
 make qa-mutation  # pruebas de mutación offline con mutmut (MSI >= 80%)
+make build-deb    # empaquetado local Rule Zero .deb (Architecture: all) + SHA256SUMS + smoke
 make qa-all       # verificación local completa (qa-lint + qa-unit)
 ```
 
@@ -139,7 +140,7 @@ make qa-all       # verificación local completa (qa-lint + qa-unit)
 | **Motor Central** | [`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x) *(local: `qa-testing-blueprints`)* | Blueprints Estándar QA-11X (`15` stacks), `13` skills modulares, `20` tools MCP canónicas y `14` comandos CLI | `npmjs` (`@sinfallas/mcp-qa-11x`) + MCP Registry |
 | **Portal Público** | [`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website) | Portal oficial unificado de usuario final para toda la suite QA-11X (SSG bilingüe, `/ecosystem/`, `/benchmarks/`, `llms.txt`) | Cloudflare Pages (`https://qa-11x.tecnoconsultores.net/`) |
 | **Laboratorio Ground-Truth** | [`tecno-consultores/qa-11x-lab`](https://github.com/tecno-consultores/qa-11x-lab) | Banco de pruebas multi-stack, ejecutor A/B opt-in (`benchmarks/agentic/`) y E2E encadenado de 9 repos (`E2E-01`/`E2E-02`) | Clone Git local + Docker Regla Cero |
-| **Operaciones de Flota** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Verificador OCI local, certificador de contratos runtime y rotador atómico `@sha256:` (`33` imágenes) | Clone Git aparte + `.deb` (`Architecture: all`, `v0.3.0`) |
+| **Operaciones de Flota** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Verificador OCI local, certificador de contratos runtime y rotador atómico `@sha256:` (`35` imágenes) | Clone Git aparte + `.deb` (`Architecture: all`, `v1.0.0`) |
 | **Adaptadores CI** | [`tecno-consultores/qa-11x-ci-adapters`](https://github.com/tecno-consultores/qa-11x-ci-adapters) | Plantillas CI solo-verificación para GitLab CI Components, Azure DevOps, Bitbucket y Forgejo/Gitea | Referencia Git/SHA-40 (GitHub directo + mirror GitLab) |
 | **Cumplimiento** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Empaquetador determinista sin código fuente de evidencias NIST OSCAL 1.1.3, matriz de trazabilidad e in-toto/SLSA | Clone Git aparte + `.deb` (`Architecture: all`, `v0.3.0`) |
 | **Hub de Gobernanza** | [`tecno-consultores/qa-11x-hub`](https://github.com/tecno-consultores/qa-11x-hub) | Portal self-hosted multi-tenant FastAPI + PG17 RLS + WORM + KeyDB + Vue 3 (cero subida de código fuente) | Docker Compose + Docker Hub (`sinfallas/qa-11x-hub-{api,web}`) |

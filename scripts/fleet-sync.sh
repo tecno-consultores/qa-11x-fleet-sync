@@ -91,6 +91,9 @@ run_python_container() {
   if [ -n "${DOCKERHUB_USERNAME:-}" ] && [ -n "${DOCKERHUB_TOKEN:-}" ] && [ "${net_mode}" = "online" ]; then
     docker_args+=(-e DOCKERHUB_USERNAME -e DOCKERHUB_TOKEN)
   fi
+  if [ -n "${FLEET_SIGNING_KEY:-}" ]; then
+    docker_args+=(-e FLEET_SIGNING_KEY)
+  fi
   docker "${docker_args[@]}" "$@"
 }
 

@@ -6,8 +6,10 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,6 +27,16 @@ DEFAULT_CERT_CACHE = Path(".agents/.cache/fleet-certification.json")
 DEFAULT_CERT_MAX_AGE_SECONDS = 86400
 XDG_CACHE_APP_DIR = "qa-11x-fleet-sync"
 CERT_CACHE_FILENAME = "fleet-certification.json"
+FLEET_SIGNING_KEY_ENV = "FLEET_SIGNING_KEY"
+HMAC_PREFIX = "hmac-sha256:"
+_HMAC_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def resolve_signing_key(explicit_key: str | None = None) -> str | None:
+    """Resolve optional HMAC-SHA256 signing key from explicit arg or FLEET_SIGNING_KEY env."""
+    raw = explicit_key if explicit_key is not None else os.environ.get(FLEET_SIGNING_KEY_ENV, "")
+    stripped = raw.strip()
+    return stripped or None
 
 
 def resolve_default_cert_cache() -> Path:
@@ -85,6 +97,7 @@ class CertificationReport:
     manifest_sha256: str
     summary_sha256: str
     results: dict[str, ImageCertification]
+    hmac_sha256: str | None = None
 
 
 def compute_results_sha256(results: dict[str, ImageCertification]) -> str:
@@ -94,17 +107,45 @@ def compute_results_sha256(results: dict[str, ImageCertification]) -> str:
     return f"sha256:{hashlib.sha256(canonical).hexdigest()}"
 
 
+def compute_cert_hmac(report: CertificationReport, signing_key: str) -> str:
+    """Compute keyed HMAC-SHA256 attestation over canonical certification metadata."""
+    envelope = {
+        "schema_version": report.schema_version,
+        "certified_at": report.certified_at,
+        "manifest_sha256": report.manifest_sha256,
+        "summary_sha256": report.summary_sha256,
+    }
+    canonical = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    digest = hmac.new(signing_key.encode("utf-8"), canonical, hashlib.sha256).hexdigest()
+    return f"{HMAC_PREFIX}{digest}"
+
+
 def _write_report_payload(cache_path: Path, report: CertificationReport) -> None:
-    payload = {
+    payload: dict[str, Any] = {
         "schema_version": report.schema_version,
         "certified_at": report.certified_at,
         "manifest_sha256": report.manifest_sha256,
         "summary_sha256": report.summary_sha256,
         "results": {k: v.to_dict() for k, v in report.results.items()},
     }
+    if report.hmac_sha256 is not None:
+        payload["hmac_sha256"] = report.hmac_sha256
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     os.chmod(cache_path.parent, 0o700)
     write_text_atomic(cache_path, json.dumps(payload, indent=2) + "\n", mode=0o600)
+
+
+def _seal_report(report: CertificationReport, signing_key: str | None) -> CertificationReport:
+    if signing_key is None:
+        return report
+    return CertificationReport(
+        schema_version=report.schema_version,
+        certified_at=report.certified_at,
+        manifest_sha256=report.manifest_sha256,
+        summary_sha256=report.summary_sha256,
+        results=report.results,
+        hmac_sha256=compute_cert_hmac(report, signing_key),
+    )
 
 
 def write_certification_report(
@@ -117,13 +158,14 @@ def write_certification_report(
     ts = (certified_at or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     results_map = {item.id: item for item in sorted(certifications, key=lambda c: c.id)}
     summary = compute_results_sha256(results_map)
-    report = CertificationReport(
+    base_report = CertificationReport(
         schema_version=CERT_SCHEMA_VERSION,
         certified_at=ts,
         manifest_sha256=manifest_sha256,
         summary_sha256=summary,
         results=results_map,
     )
+    report = _seal_report(base_report, resolve_signing_key())
     _write_report_payload(cache_path, report)
     return report
 
@@ -137,13 +179,17 @@ def reanchor_certification_manifest(
     validated_sha = validate_digest(new_manifest_sha256, "manifest_sha256")
     if report.summary_sha256 != compute_results_sha256(report.results):
         raise ContractError("Refusing to re-anchor certification with invalid summary_sha256")
-    reanchored = CertificationReport(
+    signing_key = resolve_signing_key()
+    if report.hmac_sha256 is not None and signing_key is None:
+        raise ContractError("FLEET_SIGNING_KEY is required to re-anchor HMAC-sealed certification")
+    base_reanchored = CertificationReport(
         schema_version=report.schema_version,
         certified_at=report.certified_at,
         manifest_sha256=validated_sha,
         summary_sha256=report.summary_sha256,
         results=report.results,
     )
+    reanchored = _seal_report(base_reanchored, signing_key)
     _write_report_payload(cache_path, reanchored)
     return reanchored
 
@@ -204,6 +250,31 @@ def _verify_cert_results(data: dict[str, Any]) -> tuple[str, dict[str, ImageCert
     return summary, parsed_results
 
 
+def _validate_hmac_tag(raw_hmac: Any) -> str:
+    if not isinstance(raw_hmac, str) or not raw_hmac.startswith(HMAC_PREFIX):
+        raise ContractError("Invalid certification hmac_sha256 format")
+    hex_part = raw_hmac[len(HMAC_PREFIX) :]
+    if not _HMAC_HEX_RE.match(hex_part):
+        raise ContractError("Invalid certification hmac_sha256 hex digest")
+    return raw_hmac
+
+
+def _verify_cert_hmac(data: dict[str, Any], report: CertificationReport) -> str | None:
+    raw_hmac = data.get("hmac_sha256")
+    signing_key = resolve_signing_key()
+    if raw_hmac is None:
+        if signing_key is not None:
+            raise ContractError("Certification cache missing required hmac_sha256 signature")
+        return None
+    stored_hmac = _validate_hmac_tag(raw_hmac)
+    if signing_key is None:
+        raise ContractError("FLEET_SIGNING_KEY is required to verify HMAC-sealed certification")
+    expected = compute_cert_hmac(report, signing_key)
+    if not hmac.compare_digest(stored_hmac, expected):
+        raise ContractError("Certification hmac_sha256 integrity mismatch")
+    return stored_hmac
+
+
 def load_and_verify_certification(
     cache_path: Path,
     expected_manifest_sha256: str | None = None,
@@ -218,10 +289,19 @@ def load_and_verify_certification(
     if expected_manifest_sha256 is not None and manifest_hash != expected_manifest_sha256:
         raise ContractError("Certification manifest_sha256 does not match current manifest")
     summary, parsed_results = _verify_cert_results(data)
+    base_report = CertificationReport(
+        schema_version=CERT_SCHEMA_VERSION,
+        certified_at=cert_ts,
+        manifest_sha256=manifest_hash,
+        summary_sha256=summary,
+        results=parsed_results,
+    )
+    verified_hmac = _verify_cert_hmac(data, base_report)
     return CertificationReport(
         schema_version=CERT_SCHEMA_VERSION,
         certified_at=cert_ts,
         manifest_sha256=manifest_hash,
         summary_sha256=summary,
         results=parsed_results,
+        hmac_sha256=verified_hmac,
     )

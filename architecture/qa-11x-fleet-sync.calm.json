@@ -3,8 +3,8 @@
   "metadata": [
     {
       "qa-11x": {
-        "standard": "QA-11X v3.20",
-        "version": "0.1.0",
+        "standard": "QA-11X v3.21",
+        "version": "1.0.0",
         "project": "qa-11x-fleet-sync",
         "tier": "enterprise",
         "owner": "Tecno Consultores"
@@ -44,7 +44,7 @@
       "unique-id": "fleet-sync-python-engine",
       "node-type": "service",
       "name": "Pure Python 3.15 Stdlib Engine (src/fleet_sync)",
-      "description": "Zero-dependency Python 3.15 stdlib OCI verifier, certification cache manager (R2 atomic re-anchoring), atomic @sha256 rotator with git safe.directory, and fleet.lock.json v1.0 exporter.",
+      "description": "Zero-dependency Python 3.15 stdlib OCI verifier, certification cache manager (R2 atomic re-anchoring + optional HMAC-SHA256 sealing), atomic @sha256 rotator with git safe.directory, and fleet.lock.json v1.0 + .sha256/.hmac sidecar exporter.",
       "interfaces": [
         {
           "unique-id": "engine-cli-stdin"

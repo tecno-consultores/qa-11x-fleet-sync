@@ -53,10 +53,10 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
     manifest_path = Path("fleet-manifest.json")
     manifest = load_manifest(manifest_path)
     assert manifest.schema_version == "1.0"
-    assert len(manifest.images) == 33
+    assert len(manifest.images) == 35
     qa_11x = manifest.filter_group("qa-11x")
     third_party = manifest.filter_group("third-party")
-    assert len(qa_11x.images) == 17
+    assert len(qa_11x.images) == 19
     assert len(third_party.images) == 16
     assert {img.source_dir for img in qa_11x.images} == {
         "base-bash-qa",
@@ -70,12 +70,15 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
         "base-rust",
         "flutter-builder",
         "karate-labs-docker",
+        "qa-11x-hub",
         "remote-graphify",
     }
     by_id = manifest.by_id()
     assert "python-poetry-3.15" not in by_id
     assert "flutter-debug-3.50" in by_id
     assert "flutter-builder" in by_id
+    assert by_id["qa-11x-hub-api-1.0.0"].repo == "sinfallas/qa-11x-hub-api"
+    assert by_id["qa-11x-hub-web-1.0.0"].repo == "sinfallas/qa-11x-hub-web"
     assert "@sha256:9aa9aff3..." in by_id["bash-qa"].short_prefix_patterns
     assert any("BLOQUEO" in p for p in by_id["node-ionic-26"].runtime_probes)
     assert any("opentelemetry-sdk" in p for p in by_id["python-uv-3.15"].runtime_probes)

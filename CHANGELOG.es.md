@@ -7,6 +7,19 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
+### Agregado
+- Registrados los digests multi-arch reales (`linux/amd64`, `linux/arm64`) publicados en Docker Hub para `sinfallas/qa-11x-hub-api:1.0.0` (`sha256:77123579...`) y `sinfallas/qa-11x-hub-web:1.0.0` (`sha256:6c09185c...`) en `fleet-manifest.json` (`35` imágenes en total: `19` `qa-11x` + `16` `third-party`).
+- Sidecar determinista `.sha256` (`fleet.lock.json.sha256` en formato `sha256sum -c`) y sidecar opcional HMAC-SHA256 con clave (`fleet.lock.json.hmac`, modo `0600`, controlado por `FLEET_SIGNING_KEY`) emitidos atómicamente en `export-lock`, más verificador fail-closed `verify_lockfile_sidecars(...)`.
+- Sellado opcional HMAC-SHA256 con clave (`hmac_sha256`) para `fleet-certification.json` en `src/fleet_sync/cert_cache.py`, recomputado automáticamente en el re-anclaje `R2` (`reanchor_certification_manifest(...)`) y verificado fail-closed con `hmac.compare_digest` (stdlib puro Python 3.15, `dependencies = []`, `CC <= 5`).
+- Target local Rule Zero de empaquetado Debian/Ubuntu `make build-deb` (`packaging/deb/control.in`, `Architecture: all`, `/usr/bin/qa-11x-fleet-sync` → `/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh`, `dist/qa-11x-fleet-sync_1.0.0_all.deb` + `dist/SHA256SUMS` + smoke test offline `.deb`).
+- Snippet local opt-in post-build [`docs/buildqa-hook.sh.example`](docs/buildqa-hook.sh.example) que ejecuta `check --group qa-11x` + `verify-contracts --group qa-11x` localmente bajo `QA-GIT-GATE-01`.
+
+### Cambiado
+- Reenvío seguro de la variable opcional `FLEET_SIGNING_KEY` por nombre (`-e FLEET_SIGNING_KEY`, sin exponer valores en `argv`) en `scripts/fleet-sync.sh` (`100755`, cobertura `kcov` `99.20%`).
+- Graduados los Hitos 1–3 (`v0.2.0–v1.0.0`) a `1.0.0` en `pyproject.toml`, `src/fleet_sync/__init__.py`, `architecture/qa-11x-fleet-sync.calm.json` y documentación bilingüe (`96/96` Pytest `99.47%` cob., `82.51%` `mutmut` MSI, `make qa-lab` Zero-Footprint).
+
 ## [0.2.0] - 2026-12-14
 
 ### Agregado

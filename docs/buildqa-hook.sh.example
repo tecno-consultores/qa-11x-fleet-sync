@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
+# shellcheck shell=bash
+#
+# Opt-in local post-build hook snippet for docker-qa/buildqa.sh (QA-GIT-GATE-01).
+# Strictly local: runs check + verify-contracts sequentially (1 container at a time,
+# zero docker.sock, zero automated git push or remote rotation).
+#
+# Usage: source this snippet from your local docker-qa/buildqa.sh after multi-arch pushes,
+# or invoke fleet_sync_post_build_verify "/path/to/qa-11x-fleet-sync".
+
+fleet_sync_post_build_verify() {
+  local fleet_sync_dir="${1:-${FLEET_SYNC_DIR:-../qa-11x-fleet-sync}}"
+  local fleet_bin="${fleet_sync_dir}/scripts/fleet-sync.sh"
+
+  if [ ! -x "${fleet_bin}" ]; then
+    echo "ERROR: fleet-sync wrapper not found or not executable: ${fleet_bin}" >&2
+    return 1
+  fi
+
+  local check_rc=0
+  "${fleet_bin}" check --group qa-11x || check_rc=$?
+  if [ "${check_rc}" -ne 0 ] && [ "${check_rc}" -ne 10 ]; then
+    echo "ERROR: fleet-sync check failed with exit code ${check_rc}" >&2
+    return "${check_rc}"
+  fi
+
+  "${fleet_bin}" verify-contracts --group qa-11x
+}

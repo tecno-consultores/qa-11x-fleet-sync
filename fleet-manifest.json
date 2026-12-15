@@ -425,6 +425,47 @@
       ]
     },
     {
+      "id": "qa-11x-hub-api-1.0.0",
+      "group": "qa-11x",
+      "source_dir": "qa-11x-hub",
+      "repo": "sinfallas/qa-11x-hub-api",
+      "tag": "1.0.0",
+      "digest": "sha256:771235798ae6dbb94f2740a26151ed2b8bf9d8de9eb476088453b26a68934492",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "python3 -c \"import qa_hub; assert qa_hub.__version__ == '1.0.0'\""
+      ]
+    },
+    {
+      "id": "qa-11x-hub-web-1.0.0",
+      "group": "qa-11x",
+      "source_dir": "qa-11x-hub",
+      "repo": "sinfallas/qa-11x-hub-web",
+      "tag": "1.0.0",
+      "digest": "sha256:6c09185cd44f1fef37a17e0a6bb0e035770649c934d69ab62f410d655340a969",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "test -f /usr/share/nginx/html/index.html",
+        "grep -q 'client_max_body_size 3m' /etc/nginx/conf.d/default.conf"
+      ]
+    },
+    {
       "id": "alpine-3.21",
       "group": "third-party",
       "repo": "alpine",

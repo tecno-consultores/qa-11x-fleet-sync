@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from fleet_sync.cert_cache import compute_cert_hmac, resolve_signing_key
 from fleet_sync.contracts import (
     ContractError,
     RawContractOutcome,
@@ -472,3 +473,97 @@ def test_contracts_plan_trivy_and_outcome_boundaries(tmp_path: Path) -> None:
     )
     assert rc_fail.status == "FAILED"
     assert "Trivy exited 2" in rc_fail.error
+
+
+def test_v100_cert_cache_hmac_sealing_and_reanchor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-003: optional FLEET_SIGNING_KEY HMAC-SHA256 sealing and R2 re-anchoring."""
+    cache_path = tmp_path / "cert-hmac.json"
+    spec = _manifest().images[0]
+    cert = evaluate_contract_outcome(
+        spec,
+        RawContractOutcome(
+            id="py-uv",
+            candidate_digest=DIGEST_NEW,
+            non_root_ok=True,
+            probes_passed=2,
+            probes_total=2,
+            trivy_json_raw=_clean_trivy_json(),
+            trivy_exit_code=0,
+        ),
+    )
+    now = datetime(2026, 12, 15, 12, 0, 0, tzinfo=UTC)
+    monkeypatch.setenv("FLEET_SIGNING_KEY", "  cert-secret-123  ")
+    assert resolve_signing_key() == "cert-secret-123"
+    assert resolve_signing_key("   ") is None
+
+    sealed = write_certification_report(cache_path, MANIFEST_SHA, [cert], certified_at=now)
+    assert sealed.hmac_sha256 == compute_cert_hmac(sealed, "cert-secret-123")
+    loaded = load_and_verify_certification(
+        cache_path, expected_manifest_sha256=MANIFEST_SHA, now=now
+    )
+    assert loaded.hmac_sha256 == sealed.hmac_sha256
+
+    reanchored = reanchor_certification_manifest(cache_path, loaded, DIGEST_NEW)
+    assert reanchored.manifest_sha256 == DIGEST_NEW
+    assert reanchored.hmac_sha256 == compute_cert_hmac(reanchored, "cert-secret-123")
+    assert reanchored.hmac_sha256 != loaded.hmac_sha256
+
+    reloaded = load_and_verify_certification(
+        cache_path, expected_manifest_sha256=DIGEST_NEW, now=now
+    )
+    assert reloaded.hmac_sha256 == reanchored.hmac_sha256
+
+
+def test_v100_cert_cache_hmac_fail_closed_cases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-003: fail-closed cert cache HMAC checks (wrong key, missing key, bad tag, unsigned)."""
+    cache_path = tmp_path / "cert-hmac-fail.json"
+    spec = _manifest().images[0]
+    cert = evaluate_contract_outcome(
+        spec,
+        RawContractOutcome(
+            id="py-uv",
+            candidate_digest=DIGEST_NEW,
+            non_root_ok=True,
+            probes_passed=2,
+            probes_total=2,
+            trivy_json_raw=_clean_trivy_json(),
+            trivy_exit_code=0,
+        ),
+    )
+    now = datetime(2026, 12, 15, 12, 0, 0, tzinfo=UTC)
+    monkeypatch.setenv("FLEET_SIGNING_KEY", "key-one")
+    sealed = write_certification_report(cache_path, MANIFEST_SHA, [cert], certified_at=now)
+
+    # Wrong key
+    monkeypatch.setenv("FLEET_SIGNING_KEY", "key-two")
+    with pytest.raises(ContractError, match="hmac_sha256 integrity mismatch"):
+        load_and_verify_certification(cache_path, now=now)
+
+    # Missing key for sealed cache (load + reanchor)
+    monkeypatch.delenv("FLEET_SIGNING_KEY", raising=False)
+    with pytest.raises(ContractError, match="FLEET_SIGNING_KEY is required"):
+        load_and_verify_certification(cache_path, now=now)
+    with pytest.raises(ContractError, match="FLEET_SIGNING_KEY is required"):
+        reanchor_certification_manifest(cache_path, sealed, DIGEST_NEW)
+
+    # Unsigned cache rejected when FLEET_SIGNING_KEY is required
+    write_certification_report(cache_path, MANIFEST_SHA, [cert], certified_at=now)
+    monkeypatch.setenv("FLEET_SIGNING_KEY", "key-one")
+    with pytest.raises(ContractError, match="missing required hmac_sha256"):
+        load_and_verify_certification(cache_path, now=now)
+
+    # Malformed hmac_sha256 prefix & hex length
+    raw = json.loads(cache_path.read_text(encoding="utf-8"))
+    raw["hmac_sha256"] = "bad-prefix"
+    cache_path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ContractError, match="Invalid certification hmac_sha256 format"):
+        load_and_verify_certification(cache_path, now=now)
+
+    raw["hmac_sha256"] = "hmac-sha256:ZZZZ"
+    cache_path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ContractError, match="Invalid certification hmac_sha256 hex digest"):
+        load_and_verify_certification(cache_path, now=now)

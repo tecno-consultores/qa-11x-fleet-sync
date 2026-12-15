@@ -12,7 +12,13 @@ from pathlib import Path
 import pytest
 
 from fleet_sync.contracts import ImageCertification, write_certification_report
-from fleet_sync.lockfile import export_lockfile
+from fleet_sync.lockfile import (
+    compute_lockfile_hmac,
+    export_lockfile,
+    sidecar_hmac_path,
+    sidecar_sha256_path,
+    verify_lockfile_sidecars,
+)
 from fleet_sync.manifest import (
     FleetManifest,
     ImageSpec,
@@ -206,3 +212,85 @@ def test_req_001_lockfile_schema_v10_contract_and_xdg_default(
     export_lockfile(manifest_path, out_path, cache_path=cache_path)
     uncert_payload = json.loads(out_path.read_text(encoding="utf-8"))
     assert all(img["certified"] is False for img in uncert_payload["images"])
+
+
+def test_v100_lockfile_sha256_and_optional_hmac_sidecars(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-003: deterministic .sha256 sidecar and optional keyed FLEET_SIGNING_KEY .hmac."""
+    manifest_path = tmp_path / "fleet-manifest.json"
+    _write_manifest(manifest_path)
+    out_path = tmp_path / "dist" / "fleet.lock.json"
+    cache_path = tmp_path / "missing-cert.json"
+
+    monkeypatch.delenv("FLEET_SIGNING_KEY", raising=False)
+    res_plain = export_lockfile(manifest_path, out_path, cache_path=cache_path)
+    sha_sidecar = sidecar_sha256_path(out_path)
+    hmac_sidecar = sidecar_hmac_path(out_path)
+    assert res_plain.sha256_sidecar_path == str(sha_sidecar)
+    assert res_plain.hmac_sidecar_path is None
+    assert res_plain.hmac_sha256 is None
+    assert sha_sidecar.is_file()
+    assert not hmac_sidecar.exists()
+    assert sha_sidecar.read_text(encoding="utf-8") == (
+        f"{res_plain.lockfile_sha256.removeprefix('sha256:')}  fleet.lock.json\n"
+    )
+    verified_sha, verified_hmac = verify_lockfile_sidecars(out_path)
+    assert verified_sha == res_plain.lockfile_sha256
+    assert verified_hmac is None
+
+    # Keyed HMAC attestation when FLEET_SIGNING_KEY is configured
+    monkeypatch.setenv("FLEET_SIGNING_KEY", "test-signing-key-v100")
+    res_signed = export_lockfile(manifest_path, out_path, cache_path=cache_path)
+    assert res_signed.hmac_sidecar_path == str(hmac_sidecar)
+    assert res_signed.hmac_sha256 is not None
+    assert res_signed.hmac_sha256.startswith("hmac-sha256:")
+    assert (hmac_sidecar.stat().st_mode & 0o777) == 0o600
+    expected_tag = compute_lockfile_hmac(out_path.read_bytes(), "test-signing-key-v100")
+    assert res_signed.hmac_sha256 == expected_tag
+    assert res_signed.to_dict()["hmac_sha256"] == expected_tag
+    v_sha, v_hmac = verify_lockfile_sidecars(out_path)
+    assert v_sha == res_signed.lockfile_sha256
+    assert v_hmac == expected_tag
+
+
+def test_v100_lockfile_sidecar_tamper_and_missing_fail_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """REQ-003: fail-closed rejection on missing/tampered .sha256 or .hmac sidecars."""
+    manifest_path = tmp_path / "fleet-manifest.json"
+    _write_manifest(manifest_path)
+    out_path = tmp_path / "fleet.lock.json"
+    cache_path = tmp_path / "missing-cert.json"
+
+    with pytest.raises(ManifestError, match="Lockfile not found"):
+        verify_lockfile_sidecars(out_path)
+
+    monkeypatch.setenv("FLEET_SIGNING_KEY", "test-key-alpha")
+    export_lockfile(manifest_path, out_path, cache_path=cache_path)
+    sha_sidecar = sidecar_sha256_path(out_path)
+    hmac_sidecar = sidecar_hmac_path(out_path)
+
+    # Wrong signing key fails closed
+    with pytest.raises(ManifestError, match="HMAC sidecar mismatch"):
+        verify_lockfile_sidecars(out_path, signing_key="wrong-key")
+
+    # Missing key when .hmac exists fails closed
+    monkeypatch.delenv("FLEET_SIGNING_KEY", raising=False)
+    with pytest.raises(ManifestError, match="FLEET_SIGNING_KEY required"):
+        verify_lockfile_sidecars(out_path)
+
+    # Missing .hmac when signing key configured fails closed
+    hmac_sidecar.unlink()
+    with pytest.raises(ManifestError, match="HMAC sidecar required"):
+        verify_lockfile_sidecars(out_path, signing_key="test-key-alpha")
+
+    # Tampered .sha256 fails closed
+    sha_sidecar.write_text("0" * 64 + "  fleet.lock.json\n", encoding="utf-8")
+    with pytest.raises(ManifestError, match="SHA-256 sidecar mismatch"):
+        verify_lockfile_sidecars(out_path)
+
+    # Missing .sha256 fails closed
+    sha_sidecar.unlink()
+    with pytest.raises(ManifestError, match="SHA-256 sidecar not found"):
+        verify_lockfile_sidecars(out_path)

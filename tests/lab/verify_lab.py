@@ -27,7 +27,11 @@ from fleet_sync.cert_cache import (
     load_and_verify_certification,
     write_certification_report,
 )
-from fleet_sync.lockfile import export_lockfile
+from fleet_sync.lockfile import (
+    export_lockfile,
+    sidecar_sha256_path,
+    verify_lockfile_sidecars,
+)
 from fleet_sync.manifest import (
     ImageSpec,
     ManifestError,
@@ -169,6 +173,17 @@ def _verify_nominal_r2(work_root: Path) -> None:
         all(img["certified"] is True for img in lock_data["images"]),
         "R2 immediate export-lock must preserve certified=True",
     )
+    verified_sha, verified_hmac = verify_lockfile_sidecars(lock_path)
+    _require(verified_sha == lock_res.lockfile_sha256, "v1.0.0 .sha256 sidecar must verify")
+    _require(verified_hmac is None, "Unsigned lab export must not emit HMAC")
+    sha_sidecar = sidecar_sha256_path(lock_path)
+    sha_sidecar.write_text("0" * 64 + "  fleet.lock.json\n", encoding="utf-8")
+    tamper_rejected = False
+    try:
+        verify_lockfile_sidecars(lock_path)
+    except ManifestError:
+        tamper_rejected = True
+    _require(tamper_rejected, "Tampered .sha256 sidecar must fail closed")
 
 
 def _assert_raises_contract_error(cache_path: Path, expected_sha: str | None) -> None:
