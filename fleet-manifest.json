@@ -7,7 +7,7 @@
       "source_dir": "base-pyhton-uv",
       "repo": "sinfallas/base-python-uv",
       "tag": "3.15",
-      "digest": "sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653",
+      "digest": "sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7",
       "required_platforms": [
         "linux/amd64",
         "linux/arm64"
@@ -26,8 +26,35 @@
         "bandit --version >/dev/null",
         "radon --version >/dev/null",
         "pip-audit --version >/dev/null",
+        "squawk --version >/dev/null",
+        "cosign version >/dev/null",
+        "zizmor --version >/dev/null",
         "test \"${DEEPEVAL_TELEMETRY_OPT_OUT:-}\" = \"YES\"",
         "python3 -c \"import importlib.metadata as m; names={(d.metadata.get('Name') or '').lower() for d in m.distributions()}; vs=[m.version(k) for k in ('opentelemetry-api','opentelemetry-sdk') if k in names]; assert len(vs)<2 or vs[0]==vs[1], vs\""
+      ]
+    },
+    {
+      "id": "sast-opengrep",
+      "group": "qa-11x",
+      "source_dir": "base-sast-opengrep",
+      "repo": "sinfallas/base-sast-opengrep",
+      "tag": "2.2.0",
+      "digest": "sha256:25f086e76bad41686d427da3420f4ca557b48133652f8eb22ba49fa0b1e1f7a4",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "opengrep --version >/dev/null",
+        "test -f /opt/opengrep-rules-manifest.json",
+        "test \"${SEMGREP_SEND_METRICS:-}\" = \"off\"",
+        "test \"${DO_NOT_TRACK:-}\" = \"1\"",
+        "mkdir -p /tmp/og-virgin && opengrep scan --config /opt/opengrep-rules --strict --error /tmp/og-virgin >/dev/null"
       ]
     },
     {

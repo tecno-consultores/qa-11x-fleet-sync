@@ -53,7 +53,7 @@ case "${sub}" in
     cmd_str="$*"
     case "${cmd_str}" in
       *"-m fleet_sync --version"*)
-        echo "qa-11x-fleet-sync 1.0.0"
+        echo "qa-11x-fleet-sync 1.1.0"
         exit 0
         ;;
       *"-m fleet_sync check"*)
@@ -159,7 +159,7 @@ teardown() {
 @test "version and missing docker guard work cleanly" {
   run "${SCRIPT}" --version
   [ "${status}" -eq 0 ]
-  [[ "${output}" == *"1.0.0"* ]]
+  [[ "${output}" == *"1.1.0"* ]]
   grep -q -- '--network none' "${MOCK_LOG}"
 
   run env PATH="/usr/bin:/bin" "${SCRIPT}" --version
@@ -299,4 +299,56 @@ teardown() {
   grep -q -- "${expected_cache}:/cert-cache:ro" "${MOCK_LOG}"
   grep -q -- '-e FLEET_SIGNING_KEY' "${MOCK_LOG}"
   ! grep -q 'mock-hmac-secret-value' "${MOCK_LOG}"
+}
+
+@test "M49: export-lock --cosign-key, verify-lock, verify-cosign, and in-repo key rejection" {
+  local ext_key="${WORK_TMP}/ext.key"
+  local ext_pub="${WORK_TMP}/ext.pub"
+  local out_lock="${WORK_TMP}/signed/fleet.lock.json"
+  printf 'KEY\n' >"${ext_key}"
+  printf 'PUB\n' >"${ext_pub}"
+
+  # Reject private key inside manifest/repo directory on host
+  local ext_manifest_dir="${WORK_TMP}/mf-dir"
+  mkdir -p "${ext_manifest_dir}"
+  cp "${REPO_ROOT}/fleet-manifest.json" "${ext_manifest_dir}/fleet-manifest.json"
+  printf 'LEAK\n' >"${ext_manifest_dir}/leak.key"
+  run "${SCRIPT}" export-lock --manifest "${ext_manifest_dir}/fleet-manifest.json" --output "${out_lock}" --cosign-key "${ext_manifest_dir}/leak.key"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"QA-COSIGN-KEY-IN-REPO"* ]]
+
+  # Export with external cosign key & COSIGN_PASSWORD env-only
+  : >"${MOCK_LOG}"
+  run env COSIGN_PASSWORD="secret-cosign-never-argv" \
+    "${SCRIPT}" export-lock --output "${out_lock}" --cosign-key "${ext_key}" --json
+  [ "${status}" -eq 0 ]
+  grep -q -- "${ext_key}:/keys/cosign.key:ro" "${MOCK_LOG}"
+  grep -q -- '-e COSIGN_PASSWORD' "${MOCK_LOG}"
+  ! grep -q 'secret-cosign-never-argv' "${MOCK_LOG}"
+
+  # verify-lock offline (--network none, :ro mount, --cosign-pub, --require-cosign, --json, bad flag)
+  : >"${MOCK_LOG}"
+  run "${SCRIPT}" verify-lock --lockfile "${out_lock}" --cosign-pub "${ext_pub}" --require-cosign --json
+  [ "${status}" -eq 0 ]
+  grep -q -- '--network none' "${MOCK_LOG}"
+  grep -q -- "${ext_pub}:/keys/cosign.pub:ro" "${MOCK_LOG}"
+  grep -q -- '--require-cosign' "${MOCK_LOG}"
+
+  run "${SCRIPT}" verify-lock --bad-flag
+  [ "${status}" -eq 1 ]
+
+  # verify-cosign read-only OCI verification (--pub, --group, --manifest, --json, missing --pub, bad flag)
+  : >"${MOCK_LOG}"
+  run "${SCRIPT}" verify-cosign --pub "${ext_pub}" --group qa-11x --manifest "${REPO_ROOT}/fleet-manifest.json" --json
+  [ "${status}" -eq 0 ]
+  grep -q -- "${ext_pub}:/keys/cosign.pub:ro" "${MOCK_LOG}"
+  grep -q -- '--group qa-11x' "${MOCK_LOG}"
+  ! grep -q -- 'docker.sock' "${MOCK_LOG}"
+
+  run "${SCRIPT}" verify-cosign
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"requires --pub"* ]]
+
+  run "${SCRIPT}" verify-cosign --bad-flag
+  [ "${status}" -eq 1 ]
 }

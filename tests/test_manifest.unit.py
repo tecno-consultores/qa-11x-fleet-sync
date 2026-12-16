@@ -53,10 +53,11 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
     manifest_path = Path("fleet-manifest.json")
     manifest = load_manifest(manifest_path)
     assert manifest.schema_version == "1.0"
-    assert len(manifest.images) == 35
+    assert len(manifest.images) == 36
     qa_11x = manifest.filter_group("qa-11x")
     third_party = manifest.filter_group("third-party")
-    assert len(qa_11x.images) == 19
+    assert len(qa_11x.images) == 20
+    assert any(spec.id == "sast-opengrep" for spec in qa_11x.images)
     assert len(third_party.images) == 16
     assert {img.source_dir for img in qa_11x.images} == {
         "base-bash-qa",
@@ -68,6 +69,7 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
         "basephpcomposer",
         "base-pyhton-uv",
         "base-rust",
+        "base-sast-opengrep",
         "flutter-builder",
         "karate-labs-docker",
         "qa-11x-hub",

@@ -284,11 +284,54 @@ def _verify_ssrf_and_redirect_mutants() -> None:
         _require(len(transport.requested_urls) == 1, f"SSRF request leaked to {bad_realm}")
 
 
+def _verify_cosign_mutant(work_root: Path) -> None:
+    """Offline Cosign detached sidecar roundtrip + 1-byte tamper mutant (M49)."""
+    cosign_bin = shutil.which("cosign")
+    if cosign_bin is None:
+        return
+    import subprocess
+
+    from fleet_sync.cosign import sidecar_cosign_path, sign_lockfile_cosign, verify_lockfile_cosign
+
+    key_dir = work_root / "lab-cosign-keys"
+    key_dir.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ)
+    env["COSIGN_PASSWORD"] = ""
+    subprocess.run(
+        [cosign_bin, "generate-key-pair"],
+        cwd=str(key_dir),
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    lock_path = work_root / "cosign-lock" / "fleet.lock.json"
+    export_lockfile(
+        manifest_path=LAB_ROOT.parent.parent / "fleet-manifest.json",
+        output_path=lock_path,
+        cache_path=work_root / "no-cache.json",
+        group="qa-11x",
+    )
+    before_bytes = lock_path.read_bytes()
+    sign_lockfile_cosign(lock_path, key_dir / "cosign.key")
+    _require(lock_path.read_bytes() == before_bytes, "I1 violation: lockfile mutated")
+    st_ok, err_ok = verify_lockfile_cosign(lock_path, key_dir / "cosign.pub", require_cosign=True)
+    _require(st_ok == "verified" and not err_ok, f"Cosign roundtrip failed: {err_ok}")
+    sc_path = sidecar_cosign_path(lock_path)
+    sc_doc = json.loads(sc_path.read_text(encoding="utf-8"))
+    sig = str(sc_doc["messageSignature"]["signature"])
+    sc_doc["messageSignature"]["signature"] = ("A" if sig[0] != "A" else "B") + sig[1:]
+    sc_path.write_text(json.dumps(sc_doc), encoding="utf-8")
+    st_bad, _ = verify_lockfile_cosign(lock_path, key_dir / "cosign.pub", require_cosign=True)
+    _require(st_bad == "invalid", "Tampered Cosign sidecar passed verify")
+
+
 def _verify_mutants(work_root: Path) -> None:
     _assert_raises_manifest_error(MUTANTS_DIR / "truncated-digest-manifest.json")
     _assert_raises_manifest_error(MUTANTS_DIR / "path-traversal-manifest.json")
     _verify_symlink_escape_mutant(work_root)
     _verify_ssrf_and_redirect_mutants()
+    _verify_cosign_mutant(work_root)
 
 
 def run_lab() -> int:

@@ -45,10 +45,11 @@ class LockfileExportResult:
     sha256_sidecar_path: str = ""
     hmac_sidecar_path: str | None = None
     hmac_sha256: str | None = None
+    cosign_sidecar_path: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize export summary to JSON-ready dict."""
-        return {
+        payload: dict[str, Any] = {
             "output_path": self.output_path,
             "lockfile_sha256": self.lockfile_sha256,
             "manifest_sha256": self.manifest_sha256,
@@ -58,6 +59,9 @@ class LockfileExportResult:
             "hmac_sidecar_path": self.hmac_sidecar_path,
             "hmac_sha256": self.hmac_sha256,
         }
+        if self.cosign_sidecar_path is not None:
+            payload["cosign_sidecar_path"] = self.cosign_sidecar_path
+        return payload
 
 
 def sidecar_sha256_path(lockfile_path: Path) -> Path:

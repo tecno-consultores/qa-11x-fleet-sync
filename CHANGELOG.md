@@ -7,6 +7,14 @@ All notable changes to **qa-11x-fleet-sync** are documented in this file (Keep a
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
+### Added
+- **Wave 5 Steps 17–19 (`5.1`/`5.2`/`5.3`, M49) — 36-Image Fleet Catalog (`sinfallas/base-sast-opengrep:2.2.0`) & Offline Asymmetric Cosign v3 (`src/fleet_sync/cosign.py`, `src/fleet_sync/{cli,lockfile}.py`, `scripts/fleet-sync.sh`):**
+  - Registered the 36th catalog entry `sast-opengrep` (`sinfallas/base-sast-opengrep:2.2.0@sha256:25f086e7...`, `"group": "qa-11x"`, `"source_dir": "base-sast-opengrep"`, `5` offline runtime probes) and rotated `python-uv-3.15` to `@sha256:b7b2fe03...` (`13` probes incl. `squawk v2.75.0`, `cosign v3.1.6`, `zizmor v1.33.1`), both live-certified via `verify-contracts` (`non_root_ok: true`, `trivy_high: 0`, `trivy_critical: 0`).
+  - Added pure Python 3.15 stdlib offline Cosign v3 detached sidecar signing (`export-lock --cosign-key <pem>` emitting `dist/fleet.lock.json.cosign.bundle` with `I1` zero mutation on `fleet.lock.json` and `QA-COSIGN-KEY-IN-REPO` in-repo private key rejection), offline verification (`verify-lock --lockfile <path> [--cosign-pub <pem>] [--require-cosign]`), and read-only OCI image signature verification (`verify-cosign --pub <pem>` enforcing `@sha256:` pinning with zero Docker socket / push).
+  - Enhanced CLI `--help` with concrete examples & exit codes (`QA-CLI-DUAL-UX-01`) and co-evolved Pytest (`98/98`, `99.53%` branch cov, `cosign.py` `100%`), BATS/kcov (`11/11`), and `tests/lab/verify_lab.py` (`0.44s` Zero-Footprint).
+
 ## [1.0.0] - 2026-12-15
 
 ### Added

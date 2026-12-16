@@ -25,7 +25,12 @@ from fleet_sync.contracts import (
     resolve_default_cert_cache,
     write_certification_report,
 )
-from fleet_sync.lockfile import export_lockfile
+from fleet_sync.cosign import (
+    sign_lockfile_cosign,
+    verify_lockfile_cosign,
+    verify_oci_images_cosign,
+)
+from fleet_sync.lockfile import LockfileExportResult, export_lockfile, verify_lockfile_sidecars
 from fleet_sync.manifest import (
     VALID_IMAGE_GROUPS,
     ImageSpec,
@@ -224,12 +229,31 @@ def _handle_rotate(args: argparse.Namespace) -> int:
 
 
 def _handle_export_lock(args: argparse.Namespace) -> int:
+    manifest_path = Path(args.manifest)
+    output_path = Path(args.output)
     result = export_lockfile(
-        manifest_path=Path(args.manifest),
-        output_path=Path(args.output),
+        manifest_path=manifest_path,
+        output_path=output_path,
         cache_path=_resolve_cache_arg(args.cache_file),
         group=args.group,
     )
+    if args.cosign_key:
+        sidecar = sign_lockfile_cosign(
+            output_path,
+            Path(args.cosign_key),
+            forbidden_roots=(manifest_path.resolve().parent,),
+        )
+        result = LockfileExportResult(
+            output_path=result.output_path,
+            lockfile_sha256=result.lockfile_sha256,
+            manifest_sha256=result.manifest_sha256,
+            image_count=result.image_count,
+            certified_at=result.certified_at,
+            sha256_sidecar_path=result.sha256_sidecar_path,
+            hmac_sidecar_path=result.hmac_sidecar_path,
+            hmac_sha256=result.hmac_sha256,
+            cosign_sidecar_path=str(sidecar),
+        )
     if args.json:
         _emit_json(result.to_dict())
     else:
@@ -240,12 +264,58 @@ def _handle_export_lock(args: argparse.Namespace) -> int:
     return 0
 
 
+def _handle_verify_lock(args: argparse.Namespace) -> int:
+    lock_path = Path(args.lockfile)
+    lock_sha, hmac_tag = verify_lockfile_sidecars(lock_path)
+    pub_path = Path(args.cosign_pub) if args.cosign_pub else None
+    cosign_status, errors = verify_lockfile_cosign(
+        lock_path, pub_path, require_cosign=bool(args.require_cosign)
+    )
+    valid = not errors
+    payload = {
+        "valid": valid,
+        "lockfile": str(lock_path),
+        "lockfile_sha256": lock_sha,
+        "hmac_verified": hmac_tag is not None,
+        "cosign_status": cosign_status,
+        "errors": errors,
+    }
+    if args.json:
+        _emit_json(payload)
+    else:
+        tag = "OK" if valid else "FAILED"
+        sys.stdout.write(f"[verify-lock] {tag} ({lock_sha}, cosign={cosign_status})\n")
+    return 0 if valid else 1
+
+
+def _handle_verify_cosign(args: argparse.Namespace) -> int:
+    manifest = load_manifest(Path(args.manifest)).filter_group(args.group)
+    results = verify_oci_images_cosign(manifest, Path(args.pub))
+    failed = sum(not item["verified"] for item in results)
+    payload = {
+        "valid": failed == 0,
+        "total": len(results),
+        "verified": len(results) - failed,
+        "failed": failed,
+        "results": results,
+    }
+    if args.json:
+        _emit_json(payload)
+    else:
+        sys.stdout.write(
+            f"[verify-cosign] verified={len(results) - failed}/{len(results)} failed={failed}\n"
+        )
+    return 0 if failed == 0 else 1
+
+
 COMMAND_HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = {
     "check": _handle_check,
     "plan-contracts": _handle_plan_contracts,
     "record-certification": _handle_record_certification,
     "rotate": _handle_rotate,
     "export-lock": _handle_export_lock,
+    "verify-lock": _handle_verify_lock,
+    "verify-cosign": _handle_verify_cosign,
 }
 
 
@@ -313,7 +383,33 @@ def _configure_subcommands(subparsers: argparse._SubParsersAction[argparse.Argum
     _add_common_flags(p_lock)
     _add_group_flag(p_lock)
     p_lock.add_argument("--output", default=str(DEFAULT_LOCK_OUTPUT), help="Output lockfile path")
+    p_lock.add_argument(
+        "--cosign-key",
+        default=None,
+        help="Optional external Cosign private PEM key for detached .cosign.bundle sidecar",
+    )
     _add_cache_flag(p_lock)
+
+    p_vlock = subparsers.add_parser(
+        "verify-lock", help="Verify fleet.lock.json SHA-256, HMAC, and Cosign sidecars offline"
+    )
+    p_vlock.add_argument(
+        "--lockfile", default=str(DEFAULT_LOCK_OUTPUT), help="Path to fleet.lock.json"
+    )
+    p_vlock.add_argument("--cosign-pub", default=None, help="Cosign public PEM key path")
+    p_vlock.add_argument(
+        "--require-cosign", action="store_true", help="Fail closed unless Cosign sidecar verifies"
+    )
+    p_vlock.add_argument(
+        "--json", action="store_true", default=argparse.SUPPRESS, help="Emit JSON output"
+    )
+
+    p_vcos = subparsers.add_parser(
+        "verify-cosign", help="Verify pinned @sha256 OCI image signatures with Cosign (read-only)"
+    )
+    _add_common_flags(p_vcos)
+    _add_group_flag(p_vcos)
+    p_vcos.add_argument("--pub", required=True, help="Cosign public PEM key path")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -321,6 +417,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fleet-sync",
         description="Local-first OCI digest verifier, contract certifier, and atomic rotator.",
+        epilog=(
+            "Examples:\n"
+            "  fleet-sync export-lock --output dist/fleet.lock.json --cosign-key /k.key --json\n"
+            "  fleet-sync verify-lock --lockfile dist/fleet.lock.json --cosign-pub /k.pub --json\n"
+            "  fleet-sync verify-cosign --pub /k.pub --group qa-11x --json\n"
+            "Exit codes: 0=OK, 1=FAIL/TAMPER, 10=DRIFT_STALE, 20=BROKEN_404|ARCH_MISMATCH"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--version", action="version", version=f"qa-11x-fleet-sync {__version__}")
     parser.add_argument("--json", action="store_true", default=False, help="Emit JSON output")

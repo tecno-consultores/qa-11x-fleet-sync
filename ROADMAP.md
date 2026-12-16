@@ -12,7 +12,7 @@
 > **LIVING ROADMAP POLICY (Pattern A — Standard QA-11X):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so maintainers and AI agents see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize deliverables under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) (and mirror in `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}`.
-> 3. **Delivered History (`v0.1.0–v1.0.0`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
+> 3. **Delivered History (`v0.1.0–v1.1.0`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
 
 ---
 
@@ -57,7 +57,7 @@
 | :--- | :---: | :--- | :---: | :--- |
 | `fleet-manifest.json` | Owner | `qa-11x-fleet-sync`, `docker-qa` | `"1.0"` | Strict JSON (no duplicate keys), `SEC-PATH-01` `skip_paths`, `@sha256:<64-hex>` mandatory. |
 | `.agents/.cache/fleet-certification.json` | Owner | `qa-11x-fleet-sync` (`verify-contracts` → `rotate` → `export-lock`) | `"1.0"` | Fail-closed TTL (`24h`), canonical `summary_sha256`, `R2` re-anchored across `rotate --apply`. |
-| `dist/fleet.lock.json` + `.sha256`/`.hmac` | **Owner** | `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ci-adapters`, `qa-testing-blueprints` (`doctor --fleet-lock`) | `"1.0"` | Frozen Single Source of Truth (`manifest_sha256`, `certified_at`, `images[]`, `35` entries) with deterministic `.sha256` & optional keyed `.hmac` sidecars; additive fields only in `1.x`. |
+| `dist/fleet.lock.json` + `.sha256`/`.hmac`/`.cosign.bundle` | **Owner** | `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ci-adapters`, `qa-testing-blueprints` (`doctor --fleet-lock`) | `"1.0"` | Frozen Single Source of Truth (`manifest_sha256`, `certified_at`, `images[]`, `36` entries) with deterministic `.sha256`, optional keyed `.hmac`, and detached `.cosign.bundle` sidecars; additive fields only in `1.x`. |
 | Trivy JSON (`SchemaVersion`, `Results[]`) | Consumer | `aquasec/trivy` (ephemeral Docker) | `2` | Fail-closed on corrupt/empty JSON or `HIGH/CRITICAL` exceeding `trivy_gate`. |
 
 - **Non-Regression Invariants:** Zero `/var/run/docker.sock` mounting anywhere; strictly 1 container at a time (`QA_MAX_CONCURRENT_CONTAINERS=1`); pure Python 3.15 stdlib (`dependencies = []`, `mypy --strict`, Ruff `C901 <= 5`, `>= 95%` line+branch coverage); `scripts/fleet-sync.sh` kept `100755` (`QA-GIT-MODE-01`); zero CI deploy/push/PR bots (`QA-GIT-GATE-01`).

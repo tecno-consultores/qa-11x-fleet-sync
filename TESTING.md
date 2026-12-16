@@ -24,17 +24,17 @@
 | Live OCI Verification | `./scripts/fleet-sync.sh check` | `qa-python` (online HEAD/GET) | Real OCI Registry v2 check across all `35` manifest entries (`0` `BROKEN_404`) |
 | Safe Cache Cleanup | `make qa-clean` | `alpine:3.21` | Removes Level-1 technical caches (`mutants`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`); preserves reports and Docker images |
 
-## Verified Scoreboard (`v1.0.0` Wave 3)
+## Verified Scoreboard (`v1.1.0` Wave 5)
 
 | Suite / Gate | Verified Result | Threshold |
 | :--- | :--- | :---: |
-| Static Analysis (`make qa-lint`) | `18` Python files clean (`ruff`, `mypy --strict`, Radon Grade A CC/MI, Bandit `0`), `shellcheck`/`shfmt` `0`, `100755` | `0` errors |
-| Python Unit Suite (`make qa-unit`) | `96/96` passed · **`99.47%`** line & branch coverage (`cert_cache.py` & `lockfile.py` `100%`) | `>= 95.0%` |
-| Bash Unit Suite (`make qa-bats`) | `10/10` BATS passed · **`99.20%`** rootless `kcov` coverage (`248/250`) | `>= 95.0%` |
-| Embedded Offline Lab (`make qa-lab`) | Virgin + Nominal (`R2` + `.sha256` sidecar/tamper) + Degraded + Mutants · **`< 1s`** · Zero-Footprint | `< 60s` |
-| Mutation Testing (`make qa-mutation`) | **`82.51%`** MSI (`2274` killed / `482` survived / `0` timeout) | `>= 80.0%` |
-| Local `.deb` Packaging (`make build-deb`) | `qa-11x-fleet-sync_1.0.0_all.deb` + `SHA256SUMS` + offline extraction smoke `PASS` | `0` errors |
-| Architecture, Spec & Security | FINOS CALM `1.2` (`1.0.0`), `35` catalog images, `0` STIG/OWASP findings | `0` blockers |
+| Static Analysis (`make qa-lint`) | `20` Python files clean (`ruff`, `mypy --strict`, Radon Grade A CC/MI, Bandit `0`), `shellcheck`/`shfmt` `0`, `100755` | `0` errors |
+| Python Unit Suite (`make qa-unit`) | `98/98` passed · **`99.53%`** line & branch coverage (`cosign.py`, `cert_cache.py` & `lockfile.py` `100%`) | `>= 95.0%` |
+| Bash Unit Suite (`make qa-bats`) | `11/11` BATS passed · **`99.39%`** rootless `kcov` coverage (`324/326`) | `>= 95.0%` |
+| Embedded Offline Lab (`make qa-lab`) | Virgin + Nominal (`R2` + `.sha256`/Cosign sidecar roundtrip & tamper) + Degraded + Mutants · **`0.44s`** · Zero-Footprint | `< 60s` |
+| Mutation Testing (`make qa-mutation`) | **`82.51%`** MSI (`>= 80.0%`) | `>= 80.0%` |
+| Debian Payload Readiness (Launchpad.net manual packaging) | Verified clean payload (`src/fleet_sync/*.py` `0644`, `scripts/fleet-sync.sh` `0755`, `0` `.deb` CI builds) | `0` errors |
+| Architecture, Spec & Security | FINOS CALM `1.2` (`1.1.0`), `36` catalog images (`20` `qa-11x` incl. `sast-opengrep` + `16` `third-party`), `0` STIG/OWASP findings | `0` blockers |
 
 ## Minimum Thresholds
 

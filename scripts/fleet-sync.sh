@@ -11,7 +11,7 @@ SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 SCRIPT_DIR="$(dirname "${SCRIPT_PATH}")"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-PY_IMG="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:af07117bff4fe45e86f38e474ad16b45c8fd7e20b07952d1ec6d9d8a85b78653}"
+PY_IMG="${QA_PYTHON_IMAGE:-sinfallas/base-python-uv:3.15@sha256:b7b2fe03853e3e26229d3f61bb0a92ccfae3251b450eb402cd5f9c57e0e530f7}"
 TRIVY_IMG="${QA_TRIVY_IMAGE:-aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb}"
 
 QA_CPU_LIMIT="${QA_CPU_LIMIT:-2}"
@@ -35,11 +35,28 @@ Commands:
       Preview (--dry-run, :ro) or atomically apply (--apply, certified only)
       @sha256 digest rotations offline (--network none).
 
-  export-lock [--group qa-11x|third-party] [--output dist/fleet.lock.json] [--manifest <path>] [--json]
-      Generate deterministic fleet.lock.json offline (--network none).
+  export-lock [--group qa-11x|third-party] [--output dist/fleet.lock.json] [--manifest <path>] [--cosign-key <pem>] [--json]
+      Generate deterministic fleet.lock.json offline (--network none) with optional detached Cosign sidecar.
+
+  verify-lock [--lockfile dist/fleet.lock.json] [--cosign-pub <pem>] [--require-cosign] [--json]
+      Verify fleet.lock.json .sha256, optional .hmac, and detached .cosign.bundle offline (--network none).
+
+  verify-cosign --pub <pem> [--group qa-11x|third-party] [--manifest <path>] [--json]
+      Verify pinned @sha256 OCI image signatures via Cosign (read-only, zero Docker socket/push).
 
   --version | -V    Show tool version.
   --help    | -h    Show this help message.
+
+Examples:
+  ./scripts/fleet-sync.sh export-lock --output dist/fleet.lock.json --cosign-key ~/.keys/cosign.key --json
+  ./scripts/fleet-sync.sh verify-lock --lockfile dist/fleet.lock.json --cosign-pub ~/.keys/cosign.pub --require-cosign --json
+  ./scripts/fleet-sync.sh verify-cosign --pub ~/.keys/cosign.pub --group qa-11x --json
+
+Exit codes:
+  0   OK / PASS
+  1   Verification, rotation, or CLI failure
+  10  DRIFT_STALE (check)
+  20  BROKEN_404 / ARCH_MISMATCH / ERROR (check)
 EOF
 }
 
@@ -93,6 +110,9 @@ run_python_container() {
   fi
   if [ -n "${FLEET_SIGNING_KEY:-}" ]; then
     docker_args+=(-e FLEET_SIGNING_KEY)
+  fi
+  if [ -n "${COSIGN_PASSWORD+x}" ]; then
+    docker_args+=(-e COSIGN_PASSWORD)
   fi
   docker "${docker_args[@]}" "$@"
 }
@@ -400,6 +420,7 @@ cmd_rotate() {
 cmd_export_lock() {
   local manifest="${REPO_ROOT}/fleet-manifest.json"
   local output="dist/fleet.lock.json"
+  local cosign_key=""
   local json_mode=0
   local group_args=()
   while [ "$#" -gt 0 ]; do
@@ -417,6 +438,11 @@ cmd_export_lock() {
       --manifest)
         [ "$#" -ge 2 ] || die "--manifest requires a file path"
         manifest="$2"
+        shift 2
+        ;;
+      --cosign-key)
+        [ "$#" -ge 2 ] || die "--cosign-key requires a PEM key file path"
+        cosign_key="$2"
         shift 2
         ;;
       --json)
@@ -437,6 +463,18 @@ cmd_export_lock() {
 
   local mount_args=(-v "${abs_manifest}:/config/fleet-manifest.json:ro" -v "${out_dir}:/out:rw")
   local cli_args=(export-lock --manifest /config/fleet-manifest.json --output "/out/${out_base}" ${group_args[@]+"${group_args[@]}"})
+  if [ -n "${cosign_key}" ]; then
+    local abs_key manifest_dir
+    abs_key="$(resolve_abs_file "${cosign_key}")"
+    manifest_dir="$(dirname "${abs_manifest}")"
+    case "${abs_key}" in
+      "${REPO_ROOT}/"* | "${manifest_dir}/"*)
+        die "[QA-COSIGN-KEY-IN-REPO] Private key must reside outside repository: ${cosign_key}"
+        ;;
+    esac
+    mount_args+=(-v "${abs_key}:/keys/cosign.key:ro")
+    cli_args+=(--cosign-key /keys/cosign.key)
+  fi
   local cache_dir
   cache_dir="$(resolve_cache_dir)"
   if [ -d "${cache_dir}" ]; then
@@ -449,6 +487,100 @@ cmd_export_lock() {
 
   run_python_container none \
     "${mount_args[@]}" \
+    "${PY_IMG}" \
+    python3 -m fleet_sync "${cli_args[@]}"
+}
+
+cmd_verify_lock() {
+  local lockfile="dist/fleet.lock.json"
+  local cosign_pub=""
+  local require_cosign=0
+  local json_mode=0
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --lockfile)
+        [ "$#" -ge 2 ] || die "--lockfile requires a file path"
+        lockfile="$2"
+        shift 2
+        ;;
+      --cosign-pub)
+        [ "$#" -ge 2 ] || die "--cosign-pub requires a public PEM file path"
+        cosign_pub="$2"
+        shift 2
+        ;;
+      --require-cosign)
+        require_cosign=1
+        shift
+        ;;
+      --json)
+        json_mode=1
+        shift
+        ;;
+      *)
+        die "Unknown option for verify-lock: $1"
+        ;;
+    esac
+  done
+  local abs_lock lock_dir lock_base
+  abs_lock="$(resolve_abs_file "${lockfile}")"
+  lock_dir="$(dirname "${abs_lock}")"
+  lock_base="$(basename "${abs_lock}")"
+  local mount_args=(-v "${lock_dir}:/lock-dir:ro")
+  local cli_args=(verify-lock --lockfile "/lock-dir/${lock_base}")
+  if [ -n "${cosign_pub}" ]; then
+    local abs_pub
+    abs_pub="$(resolve_abs_file "${cosign_pub}")"
+    mount_args+=(-v "${abs_pub}:/keys/cosign.pub:ro")
+    cli_args+=(--cosign-pub /keys/cosign.pub)
+  fi
+  [ "${require_cosign}" -eq 1 ] && cli_args+=(--require-cosign)
+  [ "${json_mode}" -eq 1 ] && cli_args+=(--json)
+  run_python_container none \
+    "${mount_args[@]}" \
+    "${PY_IMG}" \
+    python3 -m fleet_sync "${cli_args[@]}"
+}
+
+cmd_verify_cosign() {
+  local manifest="${REPO_ROOT}/fleet-manifest.json"
+  local pub=""
+  local json_mode=0
+  local group_args=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --pub)
+        [ "$#" -ge 2 ] || die "--pub requires a public PEM file path"
+        pub="$2"
+        shift 2
+        ;;
+      --group)
+        [ "$#" -ge 2 ] || die "--group requires a group name"
+        group_args=(--group "$2")
+        shift 2
+        ;;
+      --manifest)
+        [ "$#" -ge 2 ] || die "--manifest requires a file path"
+        manifest="$2"
+        shift 2
+        ;;
+      --json)
+        json_mode=1
+        shift
+        ;;
+      *)
+        die "Unknown option for verify-cosign: $1"
+        ;;
+    esac
+  done
+  [ -n "${pub}" ] || die "verify-cosign requires --pub <pem>"
+  local abs_manifest abs_pub
+  abs_manifest="$(resolve_abs_file "${manifest}")"
+  abs_pub="$(resolve_abs_file "${pub}")"
+  local cli_args=(verify-cosign --manifest /config/fleet-manifest.json --pub /keys/cosign.pub ${group_args[@]+"${group_args[@]}"})
+  [ "${json_mode}" -eq 1 ] && cli_args+=(--json)
+  run_python_container online \
+    -v "${abs_manifest}:/config/fleet-manifest.json:ro" \
+    -v "${abs_pub}:/keys/cosign.pub:ro" \
     "${PY_IMG}" \
     python3 -m fleet_sync "${cli_args[@]}"
 }
@@ -487,6 +619,16 @@ main() {
       require_docker
       shift
       cmd_export_lock "$@"
+      ;;
+    verify-lock)
+      require_docker
+      shift
+      cmd_verify_lock "$@"
+      ;;
+    verify-cosign)
+      require_docker
+      shift
+      cmd_verify_cosign "$@"
       ;;
     *)
       die "Unknown command: $1 (use --help for usage)"

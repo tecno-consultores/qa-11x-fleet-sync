@@ -10,12 +10,16 @@
   - Pulls candidates and certifies strictly sequentially (`QA_MAX_CONCURRENT_CONTAINERS=1`): non-root UID check, offline `--network none --read-only` declarative `runtime_probes`, and Trivy `HIGH/CRITICAL = 0`. Writes `.agents/.cache/fleet-certification.json`.
 - `./scripts/fleet-sync.sh rotate [--dry-run | --apply] --repo <path> [--repo <path> ...] [--manifest <path>] [--json]`
   - Offline (`--network none`). `--dry-run` mounts `:ro`; `--apply` fails closed unless target digest is `PASSED` in `.agents/.cache/fleet-certification.json` and enforces `SEC-PATH-01`.
-- `./scripts/fleet-sync.sh export-lock [--group qa-11x|third-party] [--output dist/fleet.lock.json] [--manifest <path>] [--json]`
-  - Generates deterministic `dist/fleet.lock.json` (`schema_version: "1.0"`, `lockfile_sha256`, optional `FLEET_SIGNING_KEY` HMAC / Wave 5 detached `.cosign.bundle`) offline.
+- `./scripts/fleet-sync.sh export-lock [--group qa-11x|third-party] [--output dist/fleet.lock.json] [--manifest <path>] [--cosign-key <pem>] [--json]`
+  - Generates deterministic `dist/fleet.lock.json` (`schema_version: "1.0"`, `lockfile_sha256`, optional `FLEET_SIGNING_KEY` HMAC / detached `.cosign.bundle`) offline.
+- `./scripts/fleet-sync.sh verify-lock [--lockfile dist/fleet.lock.json] [--cosign-pub <pem>] [--require-cosign] [--json]`
+  - Verifies `.sha256`, optional `.hmac`, and detached `.cosign.bundle` sidecars offline (`--network none`).
+- `./scripts/fleet-sync.sh verify-cosign --pub <pem> [--group qa-11x|third-party] [--manifest <path>] [--json]`
+  - Read-only Cosign signature verification over `@sha256:` pinned OCI images (zero Docker socket / push).
 - `./scripts/fleet-sync.sh --version` | `--help`
 
 ## Key Files & Offline Lab
-- `fleet-manifest.json` — Declarative catalog (`schema_version: "1.0"`, `35 -> 36` images with `sinfallas/base-sast-opengrep` in Wave 5, `runtime_probes`, `trivy_gate`).
+- `fleet-manifest.json` — Declarative catalog (`schema_version: "1.0"`, `36` images incl. `sinfallas/base-sast-opengrep:2.2.0`, `runtime_probes`, `trivy_gate`).
 - `schemas/fleet-lock.v1.schema.json` — Contract consumed by `qa-11x-hub` (`R2`).
 - `make qa-all` — Ruff (`C901 <= 5`), `mypy --strict`, Bandit, Pytest (`>= 95%` branch), ShellCheck, shfmt, BATS/kcov (`>= 95%`).
 - `make qa-lab` — Embedded trimodal offline lab (`tests/lab/`, `< 60s`, `--network none`, Zero-Footprint).
