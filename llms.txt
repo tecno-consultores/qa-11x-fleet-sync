@@ -1,0 +1,25 @@
+# qa-11x-fleet-sync (AI Agent Reference)
+
+> Local OCI digest drift checker, serialized runtime-contract certifier, and fail-closed atomic `@sha256:` rotator for QA-11X Docker images (`MIT`, `tier: enterprise`, pure Python 3.15 stdlib, `dependencies = []`, zero `/var/run/docker.sock`).
+
+## Primary CLI Entrypoint (`./scripts/fleet-sync.sh`, `100755`)
+- `./scripts/fleet-sync.sh check [--group qa-11x|third-party] [--manifest <path>] [--json]`
+  - Inspects upstream OCI digests via Registry API HEAD/GET without pulling images.
+  - Exit codes: `0` UP_TO_DATE, `10` DRIFT_STALE, `20` BROKEN_404 / ARCH_MISMATCH / ERROR.
+- `./scripts/fleet-sync.sh verify-contracts [--group qa-11x|third-party] [--all | --only <id>] [--manifest <path>]`
+  - Pulls candidates and certifies strictly sequentially (`QA_MAX_CONCURRENT_CONTAINERS=1`): non-root UID check, offline `--network none --read-only` declarative `runtime_probes`, and Trivy `HIGH/CRITICAL = 0`. Writes `.agents/.cache/fleet-certification.json`.
+- `./scripts/fleet-sync.sh rotate [--dry-run | --apply] --repo <path> [--repo <path> ...] [--manifest <path>] [--json]`
+  - Offline (`--network none`). `--dry-run` mounts `:ro`; `--apply` fails closed unless target digest is `PASSED` in `.agents/.cache/fleet-certification.json` and enforces `SEC-PATH-01`.
+- `./scripts/fleet-sync.sh export-lock [--group qa-11x|third-party] [--output dist/fleet.lock.json] [--manifest <path>] [--json]`
+  - Generates deterministic `dist/fleet.lock.json` (`schema_version: "1.0"`, `lockfile_sha256`, optional `FLEET_SIGNING_KEY` HMAC / Wave 5 detached `.cosign.bundle`) offline.
+- `./scripts/fleet-sync.sh --version` | `--help`
+
+## Key Files & Offline Lab
+- `fleet-manifest.json` — Declarative catalog (`schema_version: "1.0"`, `35 -> 36` images with `sinfallas/base-sast-opengrep` in Wave 5, `runtime_probes`, `trivy_gate`).
+- `schemas/fleet-lock.v1.schema.json` — Contract consumed by `qa-11x-hub` (`R2`).
+- `make qa-all` — Ruff (`C901 <= 5`), `mypy --strict`, Bandit, Pytest (`>= 95%` branch), ShellCheck, shfmt, BATS/kcov (`>= 95%`).
+- `make qa-lab` — Embedded trimodal offline lab (`tests/lab/`, `< 60s`, `--network none`, Zero-Footprint).
+
+## Invariants & Human Docs
+- Pure Python 3.15 stdlib (`dependencies = []`); zero `/var/run/docker.sock` mounting; Launchpad.net manual `.deb` packaging only (zero `.deb` GitHub Actions); local `git commit` only (`QA-GIT-GATE-01`).
+- Human docs: `README.md`, `README.es.md`, `TESTING.md`, `TESTING.es.md`, `ROADMAP.md`, `ROADMAP.es.md`, `AGENTS.md`.
