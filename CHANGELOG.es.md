@@ -7,6 +7,11 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 
 ## [Unreleased]
 
+### Agregado
+- **Mandato #5 — Economía Estricta de Tokens para Agentes IA (`QA-AI-TOKEN-ECON-01`, `src/fleet_sync/cli.py`, `tests/lab/verify_lab.py`, `tests/test_cli.unit.py`):**
+  - Migrada la salida CLI `--json` a JSON compacto minificado libre de ANSI (`PASS <= 2 KB`) con truncamiento acotado de listas (`--limit` por defecto `20`, opt-in `--full`, `truncated: true`, `remaining: N`, `FAIL <= 8 KB`) y errores JSON compactos sin alterar `fleet.lock.json` ni sidecars en disco.
+  - Añadidas aserciones offline `QA-AI-TOKEN-ECON-01` (`PASS <= 2 KB`, `FAIL` masivo `<= 8 KB`, `0` ANSI, `llms.txt <= 4 KB`, `AGENTS.md <= 8 KB`) en `tests/lab/verify_lab.py`.
+
 ## [1.1.0] - 2026-12-16
 
 ### Agregado

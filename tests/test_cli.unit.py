@@ -361,3 +361,32 @@ def test_cli_record_rejects_bad_payload_and_unknown_id(
         == 1
     )
     assert "Invalid check report" in capsys.readouterr().err
+
+
+def test_mandate5_compact_bounded_ansi_free_cli_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """QA-AI-TOKEN-ECON-01: compact ANSI-free JSON, bounded lists, --full, and JSON errors."""
+    from fleet_sync.cli import _emit_json
+
+    _emit_json({"msg": "\x1b[32mOK\x1b[0m", "items": ["\x1b[31mX\x1b[0m"], "n": 1})
+    raw_ok = capsys.readouterr().out.strip()
+    assert "\n" not in raw_ok and "\x1b[" not in raw_ok
+    assert raw_ok == '{"msg":"OK","items":["X"],"n":1}'
+
+    massive = {"valid": False, "errors": [f"e-{i:03d}" for i in range(30)]}
+    _emit_json(massive, limit=10, full=False)
+    raw_fail = capsys.readouterr().out.strip()
+    assert "\n" not in raw_fail and len(raw_fail.encode("utf-8")) <= 8192
+    fail_doc = json.loads(raw_fail)
+    assert fail_doc["truncated"] is True and fail_doc["remaining"] == 20
+    assert len(fail_doc["errors"]) == 10
+
+    _emit_json(massive, limit=10, full=True)
+    full_doc = json.loads(capsys.readouterr().out.strip())
+    assert "truncated" not in full_doc and len(full_doc["errors"]) == 30
+
+    rc_err = main(["plan-contracts", "--manifest", str(tmp_path / "missing.json"), "--json"])
+    assert rc_err == 1
+    err_raw = capsys.readouterr().out.strip()
+    assert "\n" not in err_raw and json.loads(err_raw)["status"] == "ERROR"

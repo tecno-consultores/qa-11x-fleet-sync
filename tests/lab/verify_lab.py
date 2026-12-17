@@ -334,6 +334,60 @@ def _verify_mutants(work_root: Path) -> None:
     _verify_cosign_mutant(work_root)
 
 
+def _verify_token_economy(work_root: Path) -> None:
+    """Verify QA-AI-TOKEN-ECON-01: compact ANSI-free JSON, PASS<=2KB, FAIL<=8KB, docs<=4KB/8KB."""
+    import contextlib
+    import io
+
+    from fleet_sync.cli import _emit_json
+    from fleet_sync.cli import main as cli_main
+
+    repo_root = LAB_ROOT.parent.parent
+    _require((repo_root / "llms.txt").stat().st_size <= 4096, "llms.txt exceeds 4096 B")
+    _require((repo_root / "AGENTS.md").stat().st_size <= 8192, "AGENTS.md exceeds 8192 B")
+
+    lock_out = work_root / "token-econ" / "fleet.lock.json"
+    pass_buf = io.StringIO()
+    with contextlib.redirect_stdout(pass_buf):
+        rc_pass = cli_main(
+            [
+                "export-lock",
+                "--manifest",
+                str(repo_root / "fleet-manifest.json"),
+                "--output",
+                str(lock_out),
+                "--cache-file",
+                str(work_root / "no-cache.json"),
+                "--group",
+                "qa-11x",
+                "--json",
+            ]
+        )
+    pass_raw = pass_buf.getvalue().strip()
+    _require(rc_pass == 0, "PASS export-lock --json returned non-zero")
+    _require("\n" not in pass_raw and "\x1b[" not in pass_raw, "PASS JSON not compact/ANSI-free")
+    _require(len(pass_raw.encode("utf-8")) <= 2048, "PASS --json exceeded 2048 B")
+
+    # Massive synthetic FAIL (>30 image failures -> bounded <= 8192 B with truncated=true)
+    fail_buf = io.StringIO()
+    massive = {
+        "valid": False,
+        "failed": 35,
+        "results": [
+            {"id": f"img-{i:03d}", "verified": False, "error": "\x1b[31mFAIL\x1b[0m"}
+            for i in range(35)
+        ],
+    }
+    with contextlib.redirect_stdout(fail_buf):
+        _emit_json(massive, limit=15, full=False)
+    fail_raw = fail_buf.getvalue().strip()
+    _require("\n" not in fail_raw and "\x1b[" not in fail_raw, "FAIL JSON not compact/ANSI-free")
+    _require(len(fail_raw.encode("utf-8")) <= 8192, "Massive FAIL --json exceeded 8192 B")
+    fail_doc = json.loads(fail_raw)
+    _require(fail_doc.get("truncated") is True, "Massive FAIL missing truncated=true")
+    _require(int(fail_doc.get("remaining", 0)) == 20, "Massive FAIL wrong remaining count")
+
+
 def run_lab() -> int:
     """Execute full offline embedded laboratory and verify Zero-Footprint + <60s budget."""
     started = time.monotonic()
@@ -344,12 +398,13 @@ def run_lab() -> int:
         _verify_nominal_r2(work_root)
         _verify_degraded()
         _verify_mutants(work_root)
+        _verify_token_economy(work_root)
     elapsed = time.monotonic() - started
     after_hashes = _snapshot_tree(LAB_ROOT)
     _require(before_hashes == after_hashes, "Zero-Footprint violation: tests/lab/ was mutated")
     _require(elapsed < MAX_RUNTIME_SECONDS, f"Lab exceeded 60s budget ({elapsed:.2f}s)")
     print(
-        "[qa-lab] PASS virgin+nominal(R2)+degraded+mutants "
+        "[qa-lab] PASS virgin+nominal(R2)+degraded+mutants+token-econ "
         f"(Zero-Footprint verified, {elapsed:.2f}s < 60.0s)"
     )
     return 0

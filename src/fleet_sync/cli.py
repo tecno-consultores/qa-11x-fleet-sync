@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from collections import Counter
 from collections.abc import Callable, Sequence
@@ -50,10 +51,55 @@ from fleet_sync.rotator import RotateOptions, RotationError, rotate_repositories
 
 DEFAULT_MANIFEST = Path("fleet-manifest.json")
 DEFAULT_LOCK_OUTPUT = Path("dist/fleet.lock.json")
+DEFAULT_JSON_LIMIT = 20
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+_BOUNDED_LIST_KEYS = ("results", "errors", "candidates", "changes")
 
 
-def _emit_json(payload: Any) -> None:
-    sys.stdout.write(json.dumps(payload, indent=2) + "\n")
+def _strip_ansi_obj(value: Any) -> Any:
+    if isinstance(value, str):
+        return _ANSI_RE.sub("", value)
+    if isinstance(value, dict):
+        return {k: _strip_ansi_obj(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_strip_ansi_obj(item) for item in value]
+    return value
+
+
+def _bound_json_payload(payload: Any, *, limit: int, full: bool) -> Any:
+    if full or limit <= 0 or not isinstance(payload, dict):
+        return payload
+    out = dict(payload)
+    remaining = 0
+    for key in _BOUNDED_LIST_KEYS:
+        val = out.get(key)
+        if isinstance(val, list) and len(val) > limit:
+            remaining += len(val) - limit
+            out[key] = val[:limit]
+    if remaining > 0:
+        out["truncated"] = True
+        out["remaining"] = remaining
+    return out
+
+
+def _emit_json(
+    payload: Any,
+    *,
+    limit: int = DEFAULT_JSON_LIMIT,
+    full: bool = False,
+) -> None:
+    bounded = _bound_json_payload(payload, limit=limit, full=full)
+    cleaned = _strip_ansi_obj(bounded)
+    raw = json.dumps(cleaned, separators=(",", ":"), ensure_ascii=False)
+    sys.stdout.write(_ANSI_RE.sub("", raw) + "\n")
+
+
+def _emit_json_args(payload: Any, args: argparse.Namespace) -> None:
+    _emit_json(
+        payload,
+        limit=int(getattr(args, "limit", DEFAULT_JSON_LIMIT)),
+        full=bool(getattr(args, "full", False)),
+    )
 
 
 def _format_check_table(results: list[ImageCheckResult]) -> str:
@@ -92,7 +138,7 @@ def _handle_check(args: argparse.Namespace) -> int:
     if args.output:
         write_text_atomic(Path(args.output), json.dumps(payload, indent=2) + "\n")
     if args.json:
-        _emit_json(payload)
+        _emit_json_args(payload, args)
     else:
         sys.stdout.write(_format_check_table(results))
     return exit_code
@@ -141,7 +187,7 @@ def _handle_plan_contracts(args: argparse.Namespace) -> int:
         "count": len(plan),
         "candidates": [item.to_dict() for item in plan],
     }
-    _emit_json(payload)
+    _emit_json_args(payload, args)
     return 0
 
 
@@ -204,7 +250,7 @@ def _handle_record_certification(args: argparse.Namespace) -> int:
         "failed": failed_count,
         "results": [c.to_dict() for c in certifications],
     }
-    _emit_json(payload)
+    _emit_json_args(payload, args)
     return 1 if failed_count else 0
 
 
@@ -217,7 +263,7 @@ def _handle_rotate(args: argparse.Namespace) -> int:
     )
     summary = rotate_repositories(options)
     if args.json:
-        _emit_json(summary.to_dict())
+        _emit_json_args(summary.to_dict(), args)
     else:
         sys.stdout.write(
             f"[{summary.mode}] certified={summary.certified} "
@@ -255,7 +301,7 @@ def _handle_export_lock(args: argparse.Namespace) -> int:
             cosign_sidecar_path=str(sidecar),
         )
     if args.json:
-        _emit_json(result.to_dict())
+        _emit_json_args(result.to_dict(), args)
     else:
         sys.stdout.write(
             f"Exported {result.output_path} "
@@ -281,7 +327,7 @@ def _handle_verify_lock(args: argparse.Namespace) -> int:
         "errors": errors,
     }
     if args.json:
-        _emit_json(payload)
+        _emit_json_args(payload, args)
     else:
         tag = "OK" if valid else "FAILED"
         sys.stdout.write(f"[verify-lock] {tag} ({lock_sha}, cosign={cosign_status})\n")
@@ -300,7 +346,7 @@ def _handle_verify_cosign(args: argparse.Namespace) -> int:
         "results": results,
     }
     if args.json:
-        _emit_json(payload)
+        _emit_json_args(payload, args)
     else:
         sys.stdout.write(
             f"[verify-cosign] verified={len(results) - failed}/{len(results)} failed={failed}\n"
@@ -324,7 +370,19 @@ def _add_common_flags(sub: argparse.ArgumentParser) -> None:
         "--manifest", default=str(DEFAULT_MANIFEST), help="Path to fleet-manifest.json"
     )
     sub.add_argument(
-        "--json", action="store_true", default=argparse.SUPPRESS, help="Emit JSON output"
+        "--json", action="store_true", default=argparse.SUPPRESS, help="Emit compact JSON output"
+    )
+    sub.add_argument(
+        "--limit",
+        type=int,
+        default=argparse.SUPPRESS,
+        help="Max list items in --json stdout (default: 20; 0=unlimited)",
+    )
+    sub.add_argument(
+        "--full",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Disable --limit truncation in --json stdout",
     )
 
 
@@ -401,7 +459,13 @@ def _configure_subcommands(subparsers: argparse._SubParsersAction[argparse.Argum
         "--require-cosign", action="store_true", help="Fail closed unless Cosign sidecar verifies"
     )
     p_vlock.add_argument(
-        "--json", action="store_true", default=argparse.SUPPRESS, help="Emit JSON output"
+        "--json", action="store_true", default=argparse.SUPPRESS, help="Emit compact JSON output"
+    )
+    p_vlock.add_argument(
+        "--limit", type=int, default=argparse.SUPPRESS, help="Max list items in --json stdout"
+    )
+    p_vlock.add_argument(
+        "--full", action="store_true", default=argparse.SUPPRESS, help="Disable JSON truncation"
     )
 
     p_vcos = subparsers.add_parser(
@@ -427,7 +491,11 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--version", action="version", version=f"qa-11x-fleet-sync {__version__}")
-    parser.add_argument("--json", action="store_true", default=False, help="Emit JSON output")
+    parser.add_argument("--json", action="store_true", default=False, help="Emit compact JSON")
+    parser.add_argument(
+        "--limit", type=int, default=DEFAULT_JSON_LIMIT, help="Max items in --json stdout"
+    )
+    parser.add_argument("--full", action="store_true", default=False, help="Disable truncation")
     subparsers = parser.add_subparsers(dest="command", required=True)
     _configure_subcommands(subparsers)
     return parser
@@ -441,5 +509,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return handler(args)
     except (ManifestError, ContractError, RotationError, KeyError, ValueError) as exc:
-        sys.stderr.write(f"ERROR: {exc}\n")
+        if getattr(args, "json", False):
+            _emit_json({"status": "ERROR", "error": str(exc)})
+        else:
+            sys.stderr.write(f"ERROR: {exc}\n")
         return 1
