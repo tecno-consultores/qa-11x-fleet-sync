@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "images": [
+    {
+      "id": "truncated-img",
+      "repo": "sinfallas/base-bash-qa",
+      "tag": "latest",
+      "digest": "sha256:deadbeef",
+      "required_platforms": [
+        "linux/amd64"
+      ]
+    }
+  ]
+}

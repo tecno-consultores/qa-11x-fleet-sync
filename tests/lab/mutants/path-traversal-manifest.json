@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "images": [
+    {
+      "id": "traversal-img",
+      "repo": "alpine",
+      "tag": "3.21",
+      "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "required_platforms": [
+        "linux/amd64"
+      ]
+    }
+  ],
+  "skip_paths": [
+    "../escape.txt"
+  ]
+}
