@@ -217,49 +217,36 @@ def test_cosign_security_guards_and_oci_verify_cli(
         sign_lockfile_cosign(lock, ext_key)
     monkeypatch.delenv("QA11X_COSIGN_BIN", raising=False)
 
-    # Stubbed cosign failures: sign fail, non-dict bundle, I1 tamper
-    fail_stub = tmp_path / "c-fail.sh"
-    fail_stub.write_text("#!/bin/sh\necho err >&2\nexit 1\n", encoding="utf-8")
-    fail_stub.chmod(0o755)
-    monkeypatch.setenv("QA11X_COSIGN_BIN", str(fail_stub))
+    # Stubbed cosign failures: sign fail, non-dict bundle, I1 tamper (noexec /tmp safe)
+    def _fail_cmd(_args: list[str], _env: dict[str, str] | None = None) -> tuple[int, str]:
+        return 1, "err"
+
+    monkeypatch.setattr("fleet_sync.cosign._run_cosign", _fail_cmd)
     with pytest.raises(ManifestError, match="QA-COSIGN-SIGN-FAILED"):
         sign_lockfile_cosign(lock, ext_key)
 
-    arr_stub = tmp_path / "c-arr.sh"
-    arr_stub.write_text(
-        "#!/bin/sh\n"
-        "while [ $# -gt 0 ]; do\n"
-        '  if [ "$1" = "--bundle" ]; then echo "[]" > "$2"; shift 2; else shift; fi\n'
-        "done\n",
-        encoding="utf-8",
-    )
-    arr_stub.chmod(0o755)
-    monkeypatch.setenv("QA11X_COSIGN_BIN", str(arr_stub))
+    def _arr_cmd(args: list[str], _env: dict[str, str] | None = None) -> tuple[int, str]:
+        Path(args[args.index("--bundle") + 1]).write_text("[]\n", encoding="utf-8")
+        return 0, ""
+
+    monkeypatch.setattr("fleet_sync.cosign._run_cosign", _arr_cmd)
     with pytest.raises(ManifestError, match="JSON object"):
         sign_lockfile_cosign(lock, ext_key)
 
-    mut_stub = tmp_path / "c-mut.sh"
-    mut_stub.write_text(
-        "#!/bin/sh\n"
-        'out=""; last=""\n'
-        'for a in "$@"; do\n'
-        '  if [ "$last" = "--bundle" ]; then out="$a"; fi\n'
-        '  last="$a"\n'
-        "done\n"
-        'echo "{}" > "$out"\n'
-        'echo "mut" >> "$last"\n',
-        encoding="utf-8",
-    )
-    mut_stub.chmod(0o755)
-    monkeypatch.setenv("QA11X_COSIGN_BIN", str(mut_stub))
+    def _mut_cmd(args: list[str], _env: dict[str, str] | None = None) -> tuple[int, str]:
+        Path(args[args.index("--bundle") + 1]).write_text("{}\n", encoding="utf-8")
+        Path(args[-1]).write_text('{"schema_version":"1.0"}\nmut\n', encoding="utf-8")
+        return 0, ""
+
+    monkeypatch.setattr("fleet_sync.cosign._run_cosign", _mut_cmd)
     with pytest.raises(ManifestError, match="I1"):
         sign_lockfile_cosign(lock, ext_key)
 
     # verify-cosign CLI: pass stub, fail stub, and unpinned digest rejection
-    ok_stub = tmp_path / "c-ok.sh"
-    ok_stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    ok_stub.chmod(0o755)
-    monkeypatch.setenv("QA11X_COSIGN_BIN", str(ok_stub))
+    def _ok_cmd(_args: list[str], _env: dict[str, str] | None = None) -> tuple[int, str]:
+        return 0, ""
+
+    monkeypatch.setattr("fleet_sync.cosign._run_cosign", _ok_cmd)
     assert (
         main(
             [
@@ -276,7 +263,8 @@ def test_cosign_security_guards_and_oci_verify_cli(
         == 0
     )
     vc_ok = json.loads(capsys.readouterr().out)
-    assert vc_ok["valid"] is True and vc_ok["verified"] == vc_ok["total"]
+    assert vc_ok["valid"] is True
+    assert vc_ok["verified"] == vc_ok["total"]
 
     assert (
         main(
@@ -294,7 +282,7 @@ def test_cosign_security_guards_and_oci_verify_cli(
     )
     assert "[verify-cosign]" in capsys.readouterr().out
 
-    monkeypatch.setenv("QA11X_COSIGN_BIN", str(fail_stub))
+    monkeypatch.setattr("fleet_sync.cosign._run_cosign", _fail_cmd)
     assert (
         main(
             [

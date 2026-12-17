@@ -60,22 +60,29 @@ def _strip_ansi_obj(value: Any) -> Any:
     if isinstance(value, str):
         return _ANSI_RE.sub("", value)
     if isinstance(value, dict):
-        return {k: _strip_ansi_obj(v) for k, v in value.items()}
+        return dict(zip(value.keys(), map(_strip_ansi_obj, value.values()), strict=True))
     if isinstance(value, (list, tuple)):
-        return [_strip_ansi_obj(item) for item in value]
+        return list(map(_strip_ansi_obj, value))
     return value
 
 
+def _truncate_list_field(out: dict[str, Any], key: str, limit: int) -> int:
+    val = out.get(key)
+    if isinstance(val, list) and len(val) > limit:
+        out[key] = val[:limit]
+        return len(val) - limit
+    return 0
+
+
+def _should_skip_bounding(payload: Any, *, limit: int, full: bool) -> bool:
+    return full or limit <= 0 or not isinstance(payload, dict)
+
+
 def _bound_json_payload(payload: Any, *, limit: int, full: bool) -> Any:
-    if full or limit <= 0 or not isinstance(payload, dict):
+    if _should_skip_bounding(payload, limit=limit, full=full):
         return payload
     out = dict(payload)
-    remaining = 0
-    for key in _BOUNDED_LIST_KEYS:
-        val = out.get(key)
-        if isinstance(val, list) and len(val) > limit:
-            remaining += len(val) - limit
-            out[key] = val[:limit]
+    remaining = sum(_truncate_list_field(out, key, limit) for key in _BOUNDED_LIST_KEYS)
     if remaining > 0:
         out["truncated"] = True
         out["remaining"] = remaining
