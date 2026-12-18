@@ -1,0 +1,138 @@
+{
+  "schema_version": "1.0.0",
+  "policy": "manual-launchpad-ppa-only",
+  "package": "qa-11x-fleet-sync",
+  "version": "1.1.0-1",
+  "section": "devel",
+  "priority": "optional",
+  "architecture": "all",
+  "target_distros": [
+    "ubuntu-24.04",
+    "debian-12"
+  ],
+  "maintainer": "Jesus Palencia <sinfallas@gmail.com>",
+  "homepage": "https://github.com/tecno-consultores/qa-11x-fleet-sync",
+  "description": "Local-first OCI digest verifier and @sha256 rotator for QA-11X",
+  "depends": [
+    "bash (>= 5.0)",
+    "coreutils"
+  ],
+  "recommends": [
+    "docker.io | docker-ce-cli"
+  ],
+  "conflicts": [],
+  "files": [
+    {
+      "source": "scripts/fleet-sync.sh",
+      "destination": "/usr/bin/qa-11x-fleet-sync",
+      "mode": "0755",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/__init__.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/__init__.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/__main__.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/__main__.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/cert_cache.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/cert_cache.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/cli.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/cli.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/contracts.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/contracts.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/cosign.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/cosign.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/lockfile.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/lockfile.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/manifest.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/manifest.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/oci_client.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/oci_client.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/oci_transport.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/oci_transport.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/rotator.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/rotator.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "fleet-manifest.json",
+      "destination": "/usr/share/qa-11x-fleet-sync/fleet-manifest.json",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "LICENSE",
+      "destination": "/usr/share/qa-11x-fleet-sync/LICENSE",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    }
+  ]
+}

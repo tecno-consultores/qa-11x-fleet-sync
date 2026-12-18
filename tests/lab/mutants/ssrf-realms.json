@@ -4,13 +4,40 @@
     "https://localhost/token",
     "https://sub.localhost/token",
     "https://10.0.0.1/token",
+    "https://100.64.0.1/token",
     "https://172.16.0.1/token",
     "https://192.168.1.1/token",
     "https://127.0.0.1/token",
     "https://169.254.169.254/latest/meta-data",
+    "https://metadata.google.internal/token",
+    "https://user:pass@auth.docker.io/token",
     "https://[::1]/token",
     "https://[fe80::1]/token",
     "https://[fc00::1]/token",
     "https://[::ffff:169.254.169.254]/token"
+  ],
+  "forbidden_redirect_targets": [
+    "https://127.0.0.1/secret",
+    "https://169.254.169.254/latest/meta-data",
+    "https://100.64.0.1/internal",
+    "https://[::1]/secret"
+  ],
+  "dns_rebinding_hosts": [
+    {
+      "host": "rebind-imds.evil.test",
+      "resolved_ip": "169.254.169.254"
+    },
+    {
+      "host": "rebind-rfc1918.evil.test",
+      "resolved_ip": "10.0.0.42"
+    },
+    {
+      "host": "rebind-cgnat.evil.test",
+      "resolved_ip": "100.64.1.2"
+    },
+    {
+      "host": "rebind-loopback.evil.test",
+      "resolved_ip": "127.0.0.1"
+    }
   ]
 }

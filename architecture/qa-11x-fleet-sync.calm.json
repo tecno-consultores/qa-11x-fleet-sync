@@ -3,7 +3,7 @@
   "metadata": [
     {
       "qa-11x": {
-        "standard": "QA-11X v3.21",
+        "standard": "QA-11X v3.23",
         "version": "1.1.0",
         "project": "qa-11x-fleet-sync",
         "tier": "enterprise",

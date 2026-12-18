@@ -17,10 +17,10 @@
 | Lint y Análisis Estático | `make qa-lint` | `qa-python` + `qa-bash` | Ruff (`CC <= 5`, `max-args <= 4`), `mypy --strict`, Radon Grado A (`CC <= 5`, `MI >= A`), Bandit 0 hallazgos, `shellcheck -x`, `shfmt -i 2 -ci -d`, modo `100755` |
 | Suite Unitaria Python | `make qa-unit` | `qa-python` | `pytest --cov=src/fleet_sync --cov-branch --cov-fail-under=95` (incl. `test___main__.unit.py`, trazabilidad `REQ-001`..`REQ-007`) |
 | Suite Unitaria Bash | `make qa-bats` | `qa-bash` | BATS-core + `kcov` rootless `>= 95%` (`.agents/.cache/coverage/bash.xml`, symlink `readlink -f`, caché XDG, `--manifest` externo) |
-| Laboratorio Embebido Offline | `make qa-lab` | `qa-python` (`--network none`) | `tests/lab/verify_lab.py` — Virgen, Nominal (`R2`), Degradado y Mutantes Negativos (`SEC-PATH-01`, digest truncado, SSRF/redirección), `< 60s`, Zero-Footprint |
+| Laboratorio Embebido Offline | `make qa-lab` | `qa-python` (`--network none`) | `tests/lab/verify_lab.py` — Virgen, Nominal (`R2`), Degradado y Mutantes Negativos (`SEC-PATH-01`, digest truncado, SSRF Pre-DNS/redirección y respuesta sobredimensionada), `< 60s`, Zero-Footprint |
 | Pruebas de Mutación | `make qa-mutation` | `qa-python` (`--network none`) | `mutmut` offline en `/tmp` aislado exigiendo `MSI >= 80.0%` |
 | Pipeline Local Completo | `make qa-all` | `qa-python` + `qa-bash` | `qa-lint` + `qa-unit` secuenciales |
-| Empaquetado Local `.deb` | `make build-deb` | `qa-python` + `qa-bash` | Genera `dist/qa-11x-fleet-sync_1.0.0_all.deb` + `SHA256SUMS` y ejecuta smoke test offline de extracción + `readlink -f` `--help` |
+| Verificación de Payload `.deb` Launchpad | `make verify-deb-payload` | `qa-python` (`--network none`) | Verificación stdlib puro Python 3.15 de `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json` (modos `0755`/`0644` disco y git, `manual-launchpad-ppa-only`, cero `.deb` construidos) |
 | Verificación OCI en Vivo | `./scripts/fleet-sync.sh check` | `qa-python` (HEAD/GET en línea) | Consulta OCI Registry v2 real sobre las `35` entradas del manifiesto (`0` `BROKEN_404`) |
 | Limpieza Segura de Caché | `make qa-clean` | `alpine:3.21` | Purga cachés técnicas Nivel-1 (`mutants`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`); preserva reportes e imágenes Docker |
 
@@ -33,7 +33,7 @@
 | Suite Unitaria Bash (`make qa-bats`) | `11/11` BATS aprobadas · **`99.39%`** cobertura `kcov` rootless (`324/326`) | `>= 95.0%` |
 | Laboratorio Embebido Offline (`make qa-lab`) | Virgen + Nominal (`R2` + sidecar `.sha256`/Cosign roundtrip y manipulación) + Degradado + Mutantes · **`0.44s`** · Zero-Footprint | `< 60s` |
 | Pruebas de Mutación (`make qa-mutation`) | **`82.51%`** MSI (`>= 80.0%`) | `>= 80.0%` |
-| Payload Debian Listo (empaquetado manual Launchpad.net) | Payload limpio verificado (`src/fleet_sync/*.py` `0644`, `scripts/fleet-sync.sh` `0755`, `0` builds `.deb` en CI) | `0` errores |
+| Payload Debian Listo (`make verify-deb-payload`, PPA manual Launchpad.net) | `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json` verificado (`14` archivos, `0755`/`0644`, `0` `.deb` construidos) | `0` errores |
 | Arquitectura, Spec y Seguridad | FINOS CALM `1.2` (`1.1.0`), `36` imágenes en catálogo (`20` `qa-11x` incl. `sast-opengrep` + `16` `third-party`), `0` hallazgos STIG/OWASP | `0` bloqueos |
 
 ## Umbrales Mínimos

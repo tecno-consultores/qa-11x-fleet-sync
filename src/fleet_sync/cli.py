@@ -398,7 +398,7 @@ def _add_group_flag(sub: argparse.ArgumentParser) -> None:
         "--group",
         choices=sorted(VALID_IMAGE_GROUPS),
         default=None,
-        help="Restrict to image group (qa-11x or third-party)",
+        help="Restrict to image group (ops-11x, qa-11x, or third-party)",
     )
 
 

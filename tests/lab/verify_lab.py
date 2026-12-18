@@ -14,12 +14,18 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import sys
 import tempfile
 import time
 import urllib.request
+from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
+from typing import Any
+from unittest.mock import patch
 
 from fleet_sync.cert_cache import (
     ContractError,
@@ -46,6 +52,7 @@ from fleet_sync.oci_client import (
     OciRegistryClient,
     _HttpsOnlyRedirectHandler,
 )
+from fleet_sync.oci_transport import MAX_REDIRECTS, UrllibHttpsTransport, resolve_public_ip
 from fleet_sync.rotator import RotateOptions, RotationError, rotate_repositories
 
 LAB_ROOT = Path(__file__).resolve().parent
@@ -254,14 +261,105 @@ class _RealmCaptureTransport:
         )
 
 
+class _OversizedResp:
+    def __init__(self, body: bytes) -> None:
+        self.status = 200
+        self.headers: dict[str, str] = {}
+        self._body = body
+
+    def read(self, amt: int = -1) -> bytes:
+        return self._body if amt < 0 else self._body[:amt]
+
+    def __enter__(self) -> _OversizedResp:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+
+def _fake_lab_addrinfo(ip: str) -> list[tuple[Any, ...]]:
+    family = socket.AF_INET6 if ":" in ip else socket.AF_INET
+    return [(family, socket.SOCK_STREAM, 6, "", (ip, 443))]
+
+
+def _assert_value_error(fn: Callable[[], object], message: str) -> None:
+    raised = False
+    try:
+        fn()
+    except ValueError:
+        raised = True
+    _require(raised, message)
+
+
+def _verify_dns_rebinding_mutants(realms_data: dict[str, Any]) -> None:
+    """H-07 lab mutants: reject redirect-to-IMDS/loopback and DNS-rebinding hosts."""
+    handler = _HttpsOnlyRedirectHandler()
+    base_req = urllib.request.Request("https://registry-1.docker.io/v2/demo/manifests/latest")
+    for bad_target in realms_data["forbidden_redirect_targets"]:
+        target = str(bad_target)
+        _assert_value_error(
+            partial(handler.redirect_request, base_req, None, 302, "Found", {}, target),
+            f"Forbidden redirect target not blocked: {target}",
+        )
+    for entry in realms_data["dns_rebinding_hosts"]:
+        host = str(entry["host"])
+        resolved_ip = str(entry["resolved_ip"])
+        with patch.object(socket, "getaddrinfo", return_value=_fake_lab_addrinfo(resolved_ip)):
+            _assert_value_error(
+                partial(resolve_public_ip, host, 443),
+                f"DNS-rebinding host not blocked: {host} -> {resolved_ip}",
+            )
+            url = f"https://{host}/secret"
+            _assert_value_error(
+                partial(handler.redirect_request, base_req, None, 302, "Found", {}, url),
+                f"DNS-rebinding redirect not blocked: {url} -> {resolved_ip}",
+            )
+
+
+def _verify_hop_limit_and_oversized_mutant() -> None:
+    """H-07 lab mutants: enforce <=5 redirect hops and MAX_RESPONSE_BYTES cap."""
+    handler = _HttpsOnlyRedirectHandler()
+    current = urllib.request.Request("https://registry-1.docker.io/v2/demo/manifests/latest")
+    with patch.object(socket, "getaddrinfo", return_value=_fake_lab_addrinfo("93.184.216.34")):
+        for hop in range(1, MAX_REDIRECTS + 1):
+            nxt = handler.redirect_request(
+                current, None, 302, "Found", {}, f"https://cdn.example/{hop}"
+            )
+            _require(nxt is not None, f"Hop {hop} unexpectedly returned None")
+            assert nxt is not None
+            current = nxt
+        _assert_value_error(
+            partial(
+                handler.redirect_request,
+                current,
+                None,
+                302,
+                "Found",
+                {},
+                "https://cdn.example/too-many",
+            ),
+            "Redirect chain exceeding MAX_REDIRECTS was not blocked",
+        )
+
+    transport = UrllibHttpsTransport(max_response_bytes=32)
+    with patch.object(transport._opener, "open", return_value=_OversizedResp(b"x" * 33)):
+        _assert_value_error(
+            partial(transport.send, HttpRequest("GET", "https://registry-1.docker.io/v2/", {})),
+            "Oversized response body was not rejected",
+        )
+
+
 def _verify_ssrf_and_redirect_mutants() -> None:
-    """REQ-002/REQ-005: cross-host Authorization strip and private/link-local realm SSRF block."""
+    """REQ-002/REQ-005/H-07: cross-host auth strip, Pre-DNS SSRF, redirect, and size caps."""
     handler = _HttpsOnlyRedirectHandler()
     req = urllib.request.Request(
         "https://registry-1.docker.io/v2/demo/manifests/latest",
         headers={"Authorization": "Bearer fake-token-1234567890"},
     )
-    cross = handler.redirect_request(req, None, 302, "Found", {}, "https://cdn.other.example/blob")
+    with patch.object(socket, "getaddrinfo", return_value=_fake_lab_addrinfo("93.184.216.34")):
+        cross = handler.redirect_request(
+            req, None, 302, "Found", {}, "https://cdn.other.example/blob"
+        )
     _require(cross is not None, "Cross-host HTTPS redirect must return Request")
     assert cross is not None
     all_keys = {k.lower() for k in cross.headers} | {k.lower() for k in cross.unredirected_hdrs}
@@ -282,6 +380,9 @@ def _verify_ssrf_and_redirect_mutants() -> None:
         res = OciRegistryClient(transport=transport).check_image(spec)
         _require(res.status == CheckStatus.ERROR, f"SSRF realm not rejected: {bad_realm}")
         _require(len(transport.requested_urls) == 1, f"SSRF request leaked to {bad_realm}")
+
+    _verify_dns_rebinding_mutants(realms_data)
+    _verify_hop_limit_and_oversized_mutant()
 
 
 def _verify_cosign_mutant(work_root: Path) -> None:
@@ -388,6 +489,65 @@ def _verify_token_economy(work_root: Path) -> None:
     _require(int(fail_doc.get("remaining", 0)) == 20, "Massive FAIL wrong remaining count")
 
 
+def _verify_ops_11x_group_export(work_root: Path) -> None:
+    """C-01/H-04: export-lock --group ops-11x exports all 8 ops-11x images deterministically."""
+    repo_root = LAB_ROOT.parent.parent
+    lock_out = work_root / "ops-11x-lock" / "fleet.lock.json"
+    res = export_lockfile(
+        manifest_path=repo_root / "fleet-manifest.json",
+        output_path=lock_out,
+        cache_path=work_root / "no-cache.json",
+        group="ops-11x",
+    )
+    _require(res.image_count == 8, f"Expected 8 ops-11x images, got {res.image_count}")
+    doc = json.loads(lock_out.read_text(encoding="utf-8"))
+    by_id = {entry["id"]: entry for entry in doc["images"]}
+    expected_ids = {
+        "base-ops-11x",
+        "beszel-0.10.2",
+        "bifrost",
+        "crowdsec-1.6.8",
+        "glitchtip-4.2.5",
+        "ollama-0.6.5",
+        "victoria-logs-1.19.0",
+        "victoria-metrics-1.114.0",
+    }
+    _require(set(by_id.keys()) == expected_ids, f"Unexpected ops-11x ids: {sorted(by_id)}")
+    _require(
+        {entry["group"] for entry in doc["images"]} == {"ops-11x"},
+        "Non-ops-11x group leaked into ops-11x export",
+    )
+    expected_digest = "sha256:fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770"
+    _require(by_id["base-ops-11x"]["digest"] == expected_digest, "Unexpected base-ops-11x digest")
+
+
+def _verify_full_catalog_export(work_root: Path) -> None:
+    """H-03/H-04: full catalog exports 45 images (21 qa-11x + 16 third-party + 8 ops-11x)."""
+    repo_root = LAB_ROOT.parent.parent
+    lock_out = work_root / "full-catalog" / "fleet.lock.json"
+    res = export_lockfile(
+        manifest_path=repo_root / "fleet-manifest.json",
+        output_path=lock_out,
+        cache_path=work_root / "no-cache.json",
+    )
+    _require(res.image_count == 45, f"Expected 45 total images, got {res.image_count}")
+    doc = json.loads(lock_out.read_text(encoding="utf-8"))
+    groups = Counter(entry["group"] for entry in doc["images"])
+    _require(groups["qa-11x"] == 21, f"Expected 21 qa-11x images, got {groups['qa-11x']}")
+    _require(
+        groups["third-party"] == 16,
+        f"Expected 16 third-party images, got {groups['third-party']}",
+    )
+    _require(groups["ops-11x"] == 8, f"Expected 8 ops-11x images, got {groups['ops-11x']}")
+    by_id = {entry["id"]: entry for entry in doc["images"]}
+    api_sha = "sha256:57ad64f6f0fcb9d4dd0a10dc7ba14585e7a045b4e6e645505ce6742a4d5eadfb"
+    web_sha = "sha256:785a94d93fadf98a0473dafd524a0b1d16b40e7869980267a81212ab8ccb930a"
+    poetry_sha = "sha256:b09bbe82b62367d7ac29f74ba99ec1d70e922698040c444121ccacb6613c3215"
+    _require(by_id["qa-11x-hub-api-1.2.0"]["digest"] == api_sha, "Unexpected hub-api digest")
+    _require(by_id["qa-11x-hub-web-1.2.0"]["digest"] == web_sha, "Unexpected hub-web digest")
+    _require(by_id["python-poetry-3.15"]["digest"] == poetry_sha, "Unexpected poetry digest")
+
+
 def run_lab() -> int:
     """Execute full offline embedded laboratory and verify Zero-Footprint + <60s budget."""
     started = time.monotonic()
@@ -399,6 +559,8 @@ def run_lab() -> int:
         _verify_degraded()
         _verify_mutants(work_root)
         _verify_token_economy(work_root)
+        _verify_ops_11x_group_export(work_root)
+        _verify_full_catalog_export(work_root)
     elapsed = time.monotonic() - started
     after_hashes = _snapshot_tree(LAB_ROOT)
     _require(before_hashes == after_hashes, "Zero-Footprint violation: tests/lab/ was mutated")

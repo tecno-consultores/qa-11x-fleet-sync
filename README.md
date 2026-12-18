@@ -14,7 +14,7 @@
 **Local-first OCI digest verifier, runtime contract certifier, and atomic `@sha256:` rotator for the [QA-11X](https://github.com/tecno-consultores/qa-11x) Docker container fleet.**
 
 > **Standalone Tool Usage Model (Important):**
-> - **Install/Clone Separately:** Clone `qa-11x-fleet-sync` outside your application repositories (or build/install the optional local `Architecture: all` `.deb` package via `make build-deb`). **Never vendor or copy this tool into target user repositories.**
+> - **Install/Clone Separately:** Clone `qa-11x-fleet-sync` outside your application repositories (or install the manually packaged Launchpad.net PPA Debian/Ubuntu package via `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json`). **Never vendor or copy this tool into target user repositories.**
 > - **Zero PyPI & Zero Circular Base-Image Baking:** Pure Python 3.15 stdlib (`dependencies = []`, zero PyPI package). It is **never baked into `sinfallas/base-python-uv:3.15`** to prevent a circular dependency with the base image it audits.
 > - **External Target Execution:** Invoke from your standalone checkout (or `/usr/bin/qa-11x-fleet-sync` via `readlink -f`) pointing at external repositories and optional external manifests:
 >   `./scripts/fleet-sync.sh <check|verify-contracts|rotate|export-lock> [--manifest <path>] [--repo <path>]`
@@ -39,7 +39,7 @@ Pinning Docker images by multi-arch OCI digest (`@sha256:...`) is mandatory for 
 - **100% Local Control (`QA-GIT-GATE-01`):** No remote deployment Actions, no automated PR bots, and no automatic `git push`. GitHub Actions runs strictly read-only verification (`permissions: contents: read`, `persist-credentials: false`, SHA-40 pinned actions). Every rotation, commit, and push stays under explicit local operator control.
 - **Zero Host Pollution (`Rule Zero`):** Requires only Docker Engine on the host (no host Python, `pip`, `node`, or `make`).
 - **Zero `docker.sock` Mounting:** `check`, `rotate`, and `export-lock` run inside ephemeral `--cap-drop=ALL --read-only` containers; `verify-contracts` is orchestrated from the host shell wrapper launching **1 ephemeral non-root container at a time** (`QA_MAX_CONCURRENT_CONTAINERS=1`, `--rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true`).
-- **SSRF & Redirect Hardening (`SEC-SSRF-01`):** Pure Python 3.15 stdlib OCI transport rejects non-HTTPS URLs, strips `Authorization` headers across scheme/host/port redirects, and blocks `localhost`/`*.localhost` plus private, loopback, link-local, multicast, reserved, and IPv4-mapped private IP targets on `WWW-Authenticate` `realm` URLs.
+- **SSRF, Pre-DNS Pinning & Redirect Hardening (`SEC-SSRF-01`):** Pure Python 3.15 stdlib OCI transport rejects non-HTTPS URLs, pre-resolves every hostname via `socket.getaddrinfo` blocking non-global IPs (RFC1918, CGNAT `100.64.0.0/10`, loopback, link-local/IMDS `169.254.0.0/16`, multicast, unspecified, reserved, IPv6 ULA/link-local/IPv4-mapped/6to4/Teredo), pins TCP connections to the verified IP with TLS SNI + `Host` set to the original hostname (closing DNS-rebinding TOCTOU), enforces redirect hop limits (`<= 5`), strips `Authorization` on cross-origin redirects, and bounds response reads (`MAX_RESPONSE_BYTES`).
 - **Dual-Mode Git-Clone / `.deb` Cache & `R2` Continuity:** Resolves its own root via `readlink -f`, defaults certification cache storage to `${FLEET_SYNC_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/qa-11x-fleet-sync}/fleet-certification.json` (mode `0600`), supports external writable `--manifest <path>`, and atomically re-anchors `manifest_sha256` after `rotate --apply` so an immediate `export-lock` emits `certified: true` and preserves `certified_at` in `dist/fleet.lock.json` (`schema_version: "1.0"`).
 
 ---
@@ -122,12 +122,12 @@ Generates deterministic `dist/fleet.lock.json` (`schema_version: "1.0"`, `certif
 All tests, embedded lab runs, mutation testing, and static checks execute strictly inside ephemeral non-root Docker (`Rule Zero`):
 
 ```bash
-make qa-lint      # ruff (CC <= 5), mypy --strict, radon Grade A, bandit, shellcheck -x, shfmt, 100755
-make qa-unit      # pytest (>= 95% line & branch coverage) + BATS + rootless kcov (>= 95%)
-make qa-lab       # embedded offline laboratory (trimodal + mutants, < 60s, Zero-Footprint)
-make qa-mutation  # offline mutmut mutation testing (MSI >= 80%)
-make build-deb    # local Rule Zero Debian .deb packaging (Architecture: all) + SHA256SUMS + smoke
-make qa-all       # full local verification (qa-lint + qa-unit)
+make qa-lint             # ruff (CC <= 5), mypy --strict, radon Grade A, bandit, shellcheck -x, shfmt, 100755
+make qa-unit             # pytest (>= 95% line & branch coverage) + BATS + rootless kcov (>= 95%)
+make qa-lab              # embedded offline laboratory (trimodal + mutants, < 60s, Zero-Footprint)
+make qa-mutation         # offline mutmut mutation testing (MSI >= 80%)
+make verify-deb-payload  # verify Launchpad.net manual deb payload MANIFEST.json (zero .deb built)
+make qa-all              # full local verification (qa-lint + qa-unit)
 ```
 
 ---
@@ -140,9 +140,9 @@ make qa-all       # full local verification (qa-lint + qa-unit)
 | **Core Engine** | [`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x) *(local: `qa-testing-blueprints`)* | Standard QA-11X blueprints (`15` stacks), `13` modular skills, `20` canonical MCP tools, `14` CLI commands | `npmjs` (`@sinfallas/mcp-qa-11x`) + MCP Registry |
 | **Public Portal** | [`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website) | Official unified end-user portal for the entire QA-11X suite (bilingual SSG, `/ecosystem/`, `/benchmarks/`, `llms.txt`) | Cloudflare Pages (`https://qa-11x.tecnoconsultores.net/`) |
 | **Ground-Truth Lab** | [`tecno-consultores/qa-11x-lab`](https://github.com/tecno-consultores/qa-11x-lab) | Multi-stack polyrepo testbed, opt-in A/B runner (`benchmarks/agentic/`), and chained 9-repo E2E (`E2E-01`/`E2E-02`) | Local Git clone + Rule Zero Docker |
-| **Fleet Ops** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Local OCI digest verifier, runtime contract certifier, and atomic `@sha256:` rotator (`35` images) | Standalone Git clone + `.deb` (`Architecture: all`, `v1.0.0`) |
+| **Fleet Ops** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Local OCI digest verifier, runtime contract certifier, and atomic `@sha256:` rotator (`45` images) | Standalone Git clone + manual Launchpad.net PPA payload |
 | **CI Adapters** | [`tecno-consultores/qa-11x-ci-adapters`](https://github.com/tecno-consultores/qa-11x-ci-adapters) | Verification-only CI templates for GitLab CI Components, Azure DevOps, Bitbucket, and Forgejo/Gitea | Git ref/SHA-40 (direct GitHub + GitLab mirror) |
-| **Compliance** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Deterministic zero-source NIST OSCAL 1.1.3, traceability matrix, and in-toto/SLSA Release Evidence Bundler | Standalone Git clone + `.deb` (`Architecture: all`, `v0.3.0`) |
+| **Compliance** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Deterministic zero-source NIST OSCAL 1.1.3, traceability matrix, and in-toto/SLSA Release Evidence Bundler | Standalone Git clone + manual Launchpad.net PPA payload |
 | **Governance Hub** | [`tecno-consultores/qa-11x-hub`](https://github.com/tecno-consultores/qa-11x-hub) | Self-hosted multi-tenant FastAPI + PG17 RLS + WORM + KeyDB + Vue 3 governance portal (zero source upload) | Docker Compose + Docker Hub (`sinfallas/qa-11x-hub-{api,web}`) |
 | **Visual Studio** | [`tecno-consultores/qa-11x-ui`](https://github.com/tecno-consultores/qa-11x-ui) | Strictly read-only `SEP-1865` single-file MCP App (`< 2 MiB`, `1` model tool) for Antigravity, VS Code & MCP hosts | `npmjs` (`@sinfallas/qa-11x-ui`) + MCP Registry |
 | **Benchmarks** | [`tecno-consultores/qa-11x-bench`](https://github.com/tecno-consultores/qa-11x-bench) | `$0` offline statistical validator (`pass^k`, bootstrap CI), versioned registry, and `dist/leaderboard.json` builder | Local Git clone + feeds `qa-11x-website` |

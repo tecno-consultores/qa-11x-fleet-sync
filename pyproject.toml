@@ -70,6 +70,13 @@ do_not_mutate = [
   "src/fleet_sync/__main__.py",
   "src/fleet_sync/__init__.py",
 ]
-also_copy = ["fleet-manifest.json", ".qa-11x.json", "architecture"]
+also_copy = [
+  "fleet-manifest.json",
+  ".qa-11x.json",
+  "LICENSE",
+  "architecture",
+  "packaging",
+  "scripts",
+]
 pytest_add_cli_args = ["-x", "--ignore=tests/lab"]
 pytest_add_cli_args_test_selection = ["tests/"]

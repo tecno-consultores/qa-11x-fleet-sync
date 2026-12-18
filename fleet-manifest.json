@@ -34,6 +34,28 @@
       ]
     },
     {
+      "id": "python-poetry-3.15",
+      "group": "qa-11x",
+      "source_dir": "base-python-poetry",
+      "repo": "sinfallas/base-python-poetry",
+      "tag": "3.15",
+      "digest": "sha256:b09bbe82b62367d7ac29f74ba99ec1d70e922698040c444121ccacb6613c3215",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "python3 --version >/dev/null",
+        "poetry --version >/dev/null",
+        "pip --version >/dev/null"
+      ]
+    },
+    {
       "id": "sast-opengrep",
       "group": "qa-11x",
       "source_dir": "base-sast-opengrep",
@@ -452,12 +474,12 @@
       ]
     },
     {
-      "id": "qa-11x-hub-api-1.0.0",
+      "id": "qa-11x-hub-api-1.2.0",
       "group": "qa-11x",
       "source_dir": "qa-11x-hub",
       "repo": "sinfallas/qa-11x-hub-api",
-      "tag": "1.0.0",
-      "digest": "sha256:771235798ae6dbb94f2740a26151ed2b8bf9d8de9eb476088453b26a68934492",
+      "tag": "1.2.0",
+      "digest": "sha256:57ad64f6f0fcb9d4dd0a10dc7ba14585e7a045b4e6e645505ce6742a4d5eadfb",
       "required_platforms": [
         "linux/amd64",
         "linux/arm64"
@@ -468,16 +490,16 @@
         "max_critical": 0
       },
       "runtime_probes": [
-        "python3 -c \"import qa_hub; assert qa_hub.__version__ == '1.0.0'\""
+        "python3 -c \"import qa_hub; assert qa_hub.__version__ == '1.2.0'\""
       ]
     },
     {
-      "id": "qa-11x-hub-web-1.0.0",
+      "id": "qa-11x-hub-web-1.2.0",
       "group": "qa-11x",
       "source_dir": "qa-11x-hub",
       "repo": "sinfallas/qa-11x-hub-web",
-      "tag": "1.0.0",
-      "digest": "sha256:6c09185cd44f1fef37a17e0a6bb0e035770649c934d69ab62f410d655340a969",
+      "tag": "1.2.0",
+      "digest": "sha256:785a94d93fadf98a0473dafd524a0b1d16b40e7869980267a81212ab8ccb930a",
       "required_platforms": [
         "linux/amd64",
         "linux/arm64"
@@ -791,6 +813,159 @@
       "runtime_probes": [
         "zap.sh -version >/dev/null"
       ]
+    },
+    {
+      "id": "base-ops-11x",
+      "group": "ops-11x",
+      "source_dir": "ops-11x",
+      "repo": "sinfallas/base-ops-11x",
+      "tag": "1.0.1",
+      "digest": "sha256:fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770",
+      "required_platforms": [
+        "linux/amd64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "tofu version >/dev/null",
+        "tflint --version >/dev/null",
+        "sops --version >/dev/null",
+        "age --version >/dev/null",
+        "conftest --version >/dev/null",
+        "trivy --version >/dev/null",
+        "restic version >/dev/null",
+        "zstd --version >/dev/null",
+        "cosign version >/dev/null",
+        "squawk --version >/dev/null",
+        "gitleaks version >/dev/null",
+        "greenmask --version >/dev/null",
+        "ansible-playbook --version >/dev/null",
+        "ansible-lint --version >/dev/null",
+        "test \"$(id -u)\" != \"0\"",
+        "python3 -c \"import json; d=json.load(open('/opt/ops11x/tool-versions.json')); assert d['schema_version']=='1.0.0'\""
+      ]
+    },
+    {
+      "id": "victoria-metrics-1.114.0",
+      "group": "ops-11x",
+      "repo": "victoriametrics/victoria-metrics",
+      "tag": "v1.114.0",
+      "digest": "sha256:227ad53fd57a4b4430624898a1be0cac39431e1235fa0dc92f567cce38969344",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": []
+    },
+    {
+      "id": "victoria-logs-1.19.0",
+      "group": "ops-11x",
+      "repo": "victoriametrics/victoria-logs",
+      "tag": "v1.19.0-victorialogs",
+      "digest": "sha256:f8953691b4607c69fc54a1e3b3da2416fc1abba9b0bd18ac3a08da4d7a908dd4",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": []
+    },
+    {
+      "id": "glitchtip-4.2.5",
+      "group": "ops-11x",
+      "repo": "glitchtip/glitchtip",
+      "tag": "v4.2.5",
+      "digest": "sha256:088939298aa5ccbe5de8b2a31fe92449884308912672ceacfc340c212f347bc1",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": []
+    },
+    {
+      "id": "crowdsec-1.6.8",
+      "group": "ops-11x",
+      "repo": "crowdsecurity/crowdsec",
+      "tag": "v1.6.8",
+      "digest": "sha256:a018d49f36bffe6fa3b9c404303714004ff2722b160ba9889ae6470be0e2a1f1",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": []
+    },
+    {
+      "id": "beszel-0.10.2",
+      "group": "ops-11x",
+      "repo": "henrygd/beszel",
+      "tag": "0.10.2",
+      "digest": "sha256:ea909d20f1526ae2ae27f616a9dcfbb3378f68e65873213dc74f5bbe38f4e863",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": []
+    },
+    {
+      "id": "ollama-0.6.5",
+      "group": "ops-11x",
+      "repo": "ollama/ollama",
+      "tag": "0.6.5",
+      "digest": "sha256:96b7667cb536ab69bfd5cc0c2bd1e29602218e076fe6d34f402b786f17b4fde0",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": []
+    },
+    {
+      "id": "bifrost",
+      "group": "ops-11x",
+      "repo": "maximhq/bifrost",
+      "tag": "latest",
+      "digest": "sha256:1d0a243bf1d1c3e52c4673e0b8a0fca937774c3172e46023d1b5865cde76352e",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": false,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": []
     }
   ],
   "skip_paths": [

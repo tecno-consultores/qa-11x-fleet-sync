@@ -23,11 +23,11 @@ usage() {
 Usage: ./scripts/fleet-sync.sh <command> [options]
 
 Commands:
-  check [--group qa-11x|third-party] [--json] [--manifest <path>]
+  check [--group qa-11x|third-party|ops-11x] [--json] [--manifest <path>]
       Inspect upstream OCI digests via HEAD/GET without pulling images.
       Exit codes: 0=OK, 10=DRIFT_STALE, 20=BROKEN_404|ARCH_MISMATCH|ERROR.
 
-  verify-contracts [--group qa-11x|third-party] [--all | --only <id>] [--manifest <path>]
+  verify-contracts [--group qa-11x|third-party|ops-11x] [--all | --only <id>] [--manifest <path>]
       Pull changed candidates and certify sequentially (1 container at a time):
       non-root UID execution, declarative runtime probes, and Trivy gate.
 
@@ -35,13 +35,13 @@ Commands:
       Preview (--dry-run, :ro) or atomically apply (--apply, certified only)
       @sha256 digest rotations offline (--network none).
 
-  export-lock [--group qa-11x|third-party] [--output dist/fleet.lock.json] [--manifest <path>] [--cosign-key <pem>] [--json]
+  export-lock [--group qa-11x|third-party|ops-11x] [--output dist/fleet.lock.json] [--manifest <path>] [--cosign-key <pem>] [--json]
       Generate deterministic fleet.lock.json offline (--network none) with optional detached Cosign sidecar.
 
   verify-lock [--lockfile dist/fleet.lock.json] [--cosign-pub <pem>] [--require-cosign] [--json]
       Verify fleet.lock.json .sha256, optional .hmac, and detached .cosign.bundle offline (--network none).
 
-  verify-cosign --pub <pem> [--group qa-11x|third-party] [--manifest <path>] [--json]
+  verify-cosign --pub <pem> [--group qa-11x|third-party|ops-11x] [--manifest <path>] [--json]
       Verify pinned @sha256 OCI image signatures via Cosign (read-only, zero Docker socket/push).
 
   --version | -V    Show tool version.

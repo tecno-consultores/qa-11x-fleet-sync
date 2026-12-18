@@ -390,3 +390,61 @@ def test_mandate5_compact_bounded_ansi_free_cli_json(
     assert rc_err == 1
     err_raw = capsys.readouterr().out.strip()
     assert "\n" not in err_raw and json.loads(err_raw)["status"] == "ERROR"
+
+
+def test_cli_export_lock_ops_11x_group(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """C-01/H-04: CLI accepts --group ops-11x and exports all 8 ops-11x images deterministically."""
+    out_lock = tmp_path / "ops-fleet.lock.json"
+    rc = main(
+        [
+            "--json",
+            "export-lock",
+            "--group",
+            "ops-11x",
+            "--manifest",
+            "fleet-manifest.json",
+            "--cache-file",
+            str(tmp_path / "no-cache.json"),
+            "--output",
+            str(out_lock),
+        ]
+    )
+    assert rc == 0
+    meta = json.loads(capsys.readouterr().out)
+    assert meta["image_count"] == 8
+    lock_doc = json.loads(out_lock.read_text(encoding="utf-8"))
+    assert [img["id"] for img in lock_doc["images"]] == [
+        "base-ops-11x",
+        "beszel-0.10.2",
+        "bifrost",
+        "crowdsec-1.6.8",
+        "glitchtip-4.2.5",
+        "ollama-0.6.5",
+        "victoria-logs-1.19.0",
+        "victoria-metrics-1.114.0",
+    ]
+    assert {img["group"] for img in lock_doc["images"]} == {"ops-11x"}
+
+
+def test_cli_export_lock_full_catalog_45_images(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """H-04: full fleet-manifest.json export emits all 45 catalog images."""
+    out_lock = tmp_path / "full-fleet.lock.json"
+    rc = main(
+        [
+            "--json",
+            "export-lock",
+            "--manifest",
+            "fleet-manifest.json",
+            "--cache-file",
+            str(tmp_path / "no-cache.json"),
+            "--output",
+            str(out_lock),
+        ]
+    )
+    assert rc == 0
+    meta = json.loads(capsys.readouterr().out)
+    assert meta["image_count"] == 45
+    lock_doc = json.loads(out_lock.read_text(encoding="utf-8"))
+    assert len(lock_doc["images"]) == 45

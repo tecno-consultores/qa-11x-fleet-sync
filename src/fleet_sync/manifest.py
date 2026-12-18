@@ -15,7 +15,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 SCHEMA_VERSION = "1.0"
-VALID_IMAGE_GROUPS: frozenset[str] = frozenset({"qa-11x", "third-party"})
+VALID_IMAGE_GROUPS: frozenset[str] = frozenset({"qa-11x", "third-party", "ops-11x"})
 DEFAULT_SKIP_PATHS: tuple[str, ...] = (
     "CHANGELOG.md",
     "CHANGELOG.es.md",

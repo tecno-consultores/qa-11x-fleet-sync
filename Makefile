@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Jesus Palencia <sinfallas@gmail.com> (Creado en Tecno Consultores)
 # Rule Zero Makefile — 100% ephemeral non-root Docker execution.
 
-.PHONY: help qa-lint qa-unit qa-bats qa-lab qa-mutation build-deb qa-all qa-clean clean
+.PHONY: help qa-lint qa-unit qa-bats qa-lab qa-mutation verify-deb-payload qa-all qa-clean clean
 
 COMPOSE_FILE ?= docker-compose.qa.yml
 PROJECT_DIR ?= $(CURDIR)
@@ -18,7 +18,7 @@ help:
 	@echo "  make qa-bats     - BATS-core + rootless kcov (>=95% cov)"
 	@echo "  make qa-lab      - Embedded offline laboratory (trimodal + mutants, <60s, Zero-Footprint)"
 	@echo "  make qa-mutation - Offline mutmut mutation testing (MSI >= 80%)"
-	@echo "  make build-deb   - Local Rule Zero Debian/Ubuntu .deb packaging (Architecture: all) + SHA256SUMS + smoke"
+	@echo "  make verify-deb-payload - Verify Launchpad.net manual deb payload MANIFEST.json (zero .deb built)"
 	@echo "  make qa-all      - Full local QA verification (qa-lint + qa-unit)"
 	@echo "  make qa-clean    - Remove Level-1 technical caches (preserves reports and Docker images)"
 
@@ -87,8 +87,8 @@ qa-mutation:
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" -e PYTHONPATH="" -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 qa-python bash -euo pipefail -c '\
 		work="/tmp/mutmut-work"; \
 		rm -rf "$$work" && mkdir -p "$$work"; \
-		cp pyproject.toml fleet-manifest.json .qa-11x.json "$$work/"; \
-		cp -r architecture src tests "$$work/"; \
+		cp pyproject.toml fleet-manifest.json .qa-11x.json LICENSE "$$work/"; \
+		cp -r architecture packaging scripts src tests "$$work/"; \
 		rm -rf "$$work/tests/bats" "$$work/tests/lab"; \
 		cd "$$work"; \
 		mutmut run || true; \
@@ -97,48 +97,53 @@ qa-mutation:
 		python3 -c "import re, sys; raw = sys.stdin.read(); keys = (\"killed\", \"survived\", \"timeout\", \"suspicious\", \"skipped\", \"not checked\", \"caught by type check\", \"no tests\"); alias = {\"not checked\": \"not_checked\", \"not_checked\": \"not_checked\", \"caught by type check\": \"killed\", \"no tests\": \"survived\"}; c = {\"killed\": 0, \"survived\": 0, \"timeout\": 0, \"suspicious\": 0, \"skipped\": 0, \"not_checked\": 0}; [c.__setitem__(alias.get(k, k), c[alias.get(k, k)] + 1) for ln in raw.splitlines() for k in (next((x for x in keys if ln.strip().lower().endswith(\": \" + x) or ln.strip().lower().endswith(\" \" + x)), None),) if k]; sum(c.values()) == 0 and [c.__setitem__(alias.get(k, k), c[alias.get(k, k)] + int(m.group(1))) for k in keys for m in re.finditer(r\"^\s*\" + re.escape(k) + r\"\s*:\s*(\d+)\s*(?:\r?\n|\Z)\", raw, re.I | re.M)]; k, sv, sp, to = c[\"killed\"], c[\"survived\"], c[\"suspicious\"], c[\"timeout\"]; ev = k + sv + sp; ev <= 0 and sys.exit(\"0 evaluable mutants\"); msi = (k / ev) * 100.0; tag = \"PASS\" if msi >= 80.0 else \"FAIL\"; print(f\"[qa-mutation] {tag} MSI={msi:.2f}% (min=80.0% | killed={k}, survived={sv}, suspicious={sp}, timeout={to})\"); sys.exit(0 if msi >= 80.0 else 1)" <"$$res_file"'
 	@echo "✅ [qa-mutation] Compuerta de mutación >= 80% MSI certificada."
 
-build-deb:
-	@echo "📦 [build-deb] Empaquetado local .deb (Architecture: all) + SHA256SUMS en Docker efímero..."
-	@mkdir -p dist
+verify-deb-payload:
+	@echo "📦 [verify-deb-payload] Verificando MANIFEST.json (Launchpad.net manual, 0 .deb) en Docker efímero..."
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" qa-python bash -euo pipefail -c '\
-		ver="$$(python3 -c "import tomllib; print(tomllib.load(open(\"pyproject.toml\", \"rb\"))[\"project\"][\"version\"])")"; \
-		stage="/tmp/deb-stage"; \
-		rm -rf "$$stage"; \
-		mkdir -p "$$stage/DEBIAN" "$$stage/usr/bin" \
-			"$$stage/usr/share/qa-11x-fleet-sync/src/fleet_sync" \
-			"$$stage/usr/share/qa-11x-fleet-sync/scripts"; \
-		sed "s/@VERSION@/$$ver/g" packaging/deb/control.in >"$$stage/DEBIAN/control"; \
-		chmod 0644 "$$stage/DEBIAN/control"; \
-		cp src/fleet_sync/*.py "$$stage/usr/share/qa-11x-fleet-sync/src/fleet_sync/"; \
-		chmod 0644 "$$stage/usr/share/qa-11x-fleet-sync/src/fleet_sync/"*.py; \
-		cp scripts/fleet-sync.sh "$$stage/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh"; \
-		chmod 0755 "$$stage/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh"; \
-		cp fleet-manifest.json LICENSE README.md README.es.md "$$stage/usr/share/qa-11x-fleet-sync/"; \
-		chmod 0644 "$$stage/usr/share/qa-11x-fleet-sync/fleet-manifest.json" "$$stage/usr/share/qa-11x-fleet-sync/LICENSE" "$$stage/usr/share/qa-11x-fleet-sync/README.md" "$$stage/usr/share/qa-11x-fleet-sync/README.es.md"; \
-		ln -s "../share/qa-11x-fleet-sync/scripts/fleet-sync.sh" "$$stage/usr/bin/qa-11x-fleet-sync"; \
-		deb_name="qa-11x-fleet-sync_$${ver}_all.deb"; \
-		dpkg-deb --build --root-owner-group "$$stage" "dist/$${deb_name}"; \
-		(cd dist && sha256sum "$${deb_name}" > SHA256SUMS); \
-		rm -rf "$$stage"'
-	@echo "🧪 [build-deb] Smoke test offline de instalación .deb en Docker efímero..."
-	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" qa-bash bash -euo pipefail -c '\
-		(cd dist && sha256sum -c SHA256SUMS); \
-		deb_file="$$(awk "{print \$$2}" dist/SHA256SUMS | head -n 1)"; \
-		info="$$(dpkg-deb --info "dist/$${deb_file}")"; \
-		printf "%s\n" "$$info" | grep -q "Architecture: all"; \
-		printf "%s\n" "$$info" | grep -q "Recommends: docker.io | docker-ce-cli"; \
-		contents="$$(dpkg-deb --contents "dist/$${deb_file}")"; \
-		printf "%s\n" "$$contents" | grep -q "/usr/bin/qa-11x-fleet-sync"; \
-		printf "%s\n" "$$contents" | grep -q "/usr/share/qa-11x-fleet-sync/fleet-manifest.json"; \
-		smoke="/tmp/deb-smoke"; rm -rf "$$smoke" && mkdir -p "$$smoke"; \
-		dpkg-deb -x "dist/$${deb_file}" "$$smoke"; \
-		test -L "$$smoke/usr/bin/qa-11x-fleet-sync"; \
-		test -x "$$smoke/usr/bin/qa-11x-fleet-sync"; \
-		resolved="$$(readlink -f "$$smoke/usr/bin/qa-11x-fleet-sync")"; \
-		test "$$resolved" = "$$smoke/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh"; \
-		"$$smoke/usr/bin/qa-11x-fleet-sync" --help | grep -q "export-lock"; \
-		rm -rf "$$smoke"'
-	@echo "✅ [build-deb] Paquete .deb y SHA256SUMS verificados offline."
+		printf "%s\n" \
+			"import json, pathlib, shutil, stat, subprocess" \
+			"def no_dups(pairs):" \
+			"    out = {}" \
+			"    for k, v in pairs:" \
+			"        if k in out:" \
+			"            raise ValueError(f\"Duplicate key: {k}\")" \
+			"        out[k] = v" \
+			"    return out" \
+			"root = pathlib.Path(\".\").resolve()" \
+			"assert not (root / \"packaging/deb\").exists(), \"Legacy packaging/deb still present\"" \
+			"assert not list(root.rglob(\"*.deb\")), \"Built .deb artifacts are forbidden\"" \
+			"mf = root / \"packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json\"" \
+			"doc = json.loads(mf.read_text(encoding=\"utf-8\"), object_pairs_hook=no_dups)" \
+			"assert doc.get(\"policy\") == \"manual-launchpad-ppa-only\"" \
+			"assert doc.get(\"package\") == \"qa-11x-fleet-sync\"" \
+			"assert doc.get(\"architecture\") == \"all\"" \
+			"for key in (\"depends\", \"recommends\", \"conflicts\", \"files\"):" \
+			"    assert isinstance(doc.get(key), list), f\"Missing list: {key}\"" \
+			"assert doc[\"files\"], \"Empty files list\"" \
+			"git_bin = shutil.which(\"git\") if (root / \".git\").exists() else None" \
+			"sources = set()" \
+			"for entry in doc[\"files\"]:" \
+			"    src_rel, dest, mode = entry[\"source\"], entry[\"destination\"], entry[\"mode\"]" \
+			"    assert not src_rel.startswith(\"/\") and \"..\" not in pathlib.PurePosixPath(src_rel).parts" \
+			"    assert dest.startswith(\"/\") and mode in {\"0755\", \"0644\"}" \
+			"    raw = root / src_rel" \
+			"    assert not raw.is_symlink(), f\"Symlink forbidden in payload: {src_rel}\"" \
+			"    src = raw.resolve()" \
+			"    assert src.is_relative_to(root) and src.is_file(), f\"Missing payload: {src_rel}\"" \
+			"    assert bool(src.stat().st_mode & stat.S_IXUSR) == (mode == \"0755\"), f\"Disk mode mismatch: {src_rel}\"" \
+			"    if git_bin:" \
+			"        out = subprocess.check_output([git_bin, \"-c\", f\"safe.directory={root}\", \"ls-files\", \"-s\", \"--\", src_rel], cwd=root, text=True).strip()" \
+			"        if out:" \
+			"            want = \"100755\" if mode == \"0755\" else \"100644\"" \
+			"            assert out.split()[0] == want, f\"Git mode mismatch: {src_rel}\"" \
+			"    sources.add(src_rel)" \
+			"for p in sorted(root.glob(\"src/fleet_sync/*.py\")):" \
+			"    rel = p.relative_to(root).as_posix()" \
+			"    assert rel in sources, f\"Undeclared payload file: {rel}\"" \
+			"policy = doc[\"policy\"]" \
+			"print(f\"Verified {len(sources)} Launchpad payload files (policy={policy}, 0 .deb built)\")" \
+		| python3 -'
+	@echo "✅ [verify-deb-payload] MANIFEST.json verificado offline (Launchpad.net manual)."
 
 qa-all: qa-lint qa-unit
 	@echo "✅ [qa-all] Suite completa QA-11X certificada."

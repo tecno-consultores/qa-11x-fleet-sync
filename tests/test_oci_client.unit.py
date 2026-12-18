@@ -9,6 +9,8 @@ import hashlib
 import http.client
 import io
 import json
+import socket
+import ssl
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -35,7 +37,16 @@ from fleet_sync.oci_client import (
     parse_bearer_challenge,
     validate_auth_realm_url,
 )
-from fleet_sync.oci_transport import _lower_headers, _url_origin
+from fleet_sync.oci_transport import (
+    MAX_REDIRECTS,
+    MAX_RESPONSE_BYTES,
+    _lower_headers,
+    _PinnedConnectionFactory,
+    _PinnedHTTPSConnection,
+    _PinnedHTTPSHandler,
+    _url_origin,
+    resolve_public_ip,
+)
 
 DIGEST_PINNED = "sha256:" + "1" * 64
 DIGEST_NEW = "sha256:" + "2" * 64
@@ -292,8 +303,16 @@ def test_check_manifest_preserves_order_and_https_guards() -> None:
         redirect.redirect_request(dummy_req, None, 302, "Found", {}, "http://downgrade.local")
 
 
-def test_req_002_redirect_strips_authorization_cross_host_and_keeps_same_origin() -> None:
+def _fake_addrinfo(ip: str, port: int = 443) -> list[tuple[Any, ...]]:
+    family = socket.AF_INET6 if ":" in ip else socket.AF_INET
+    return [(family, socket.SOCK_STREAM, 6, "", (ip, port))]
+
+
+def test_req_002_redirect_strips_authorization_cross_host_and_keeps_same_origin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """REQ-002: strip Authorization on cross-host/port HTTPS redirects; keep on same origin."""
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _fake_addrinfo("93.184.216.34"))
     redirect = _HttpsOnlyRedirectHandler()
     req = urllib.request.Request(
         "https://registry-1.docker.io/v2/demo/manifests/latest",
@@ -306,6 +325,8 @@ def test_req_002_redirect_strips_authorization_cross_host_and_keeps_same_origin(
     )
     assert same is not None
     assert same.get_header("Authorization") == "Bearer fake-token-1234567890"
+    assert same.__dict__["_pinned_ip"] == "93.184.216.34"
+    assert same.__dict__["_redirect_hops"] == 1
 
     cross_host = redirect.redirect_request(
         req, None, 302, "Found", {}, "https://cdn.other.example/blobs/abc"
@@ -330,15 +351,24 @@ def test_req_002_redirect_strips_authorization_cross_host_and_keeps_same_origin(
         "https://localhost/token",
         "https://sub.localhost./token",
         "https://10.0.0.1/token",
+        "https://100.64.0.1/token",
+        "https://100.127.255.254/token",
         "https://172.16.0.1/token",
         "https://192.168.1.1/token",
         "https://127.0.0.1/token",
         "https://169.254.169.254/latest/meta-data",
+        "https://metadata.google.internal/token",
+        "https://metadata.goog/token",
+        "https://ip6-localhost/token",
+        "https://user:pass@auth.docker.io/token",
+        "https://auth.docker.io:99999/token",
         "https://[::1]/token",
         "https://[fe80::1]/token",
         "https://[fc00::1]/token",
         "https://[::ffff:169.254.169.254]/token",
         "https://[::ffff:10.0.0.1]/token",
+        "https://[2002:0a00:0001::1]/token",
+        "https://[2001:0000:4136:e378:8000:63bf:f5ff:fffe]/token",
         "https://0.0.0.0/token",
         "https://224.0.0.1/token",
         "https://240.0.0.1/token",
@@ -376,8 +406,8 @@ class _FakeUrlOpenResp:
         self.headers = headers
         self._body = body
 
-    def read(self) -> bytes:
-        return self._body
+    def read(self, amt: int = -1) -> bytes:
+        return self._body if amt < 0 else self._body[:amt]
 
     def __enter__(self) -> _FakeUrlOpenResp:
         return self
@@ -442,6 +472,7 @@ def test_urllib_transport_send_and_helpers_kill_mutants(monkeypatch: pytest.Monk
 
 
 def test_redirect_kwarg_and_none_return(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _fake_addrinfo("93.184.216.34"))
     handler = _HttpsOnlyRedirectHandler()
     req = urllib.request.Request(
         "https://registry-1.docker.io/v2/a",
@@ -505,3 +536,247 @@ def test_oci_client_parsers_normalizers_and_auth_edges(monkeypatch: pytest.Monke
     no_plat = OciRegistryClient(transport=no_cfg).check_image(_spec())
     assert no_plat.status == CheckStatus.ARCH_MISMATCH
     assert no_plat.available_platforms == ()
+
+
+def test_h07_resolve_public_ip_allows_public_and_blocks_mixed_or_broken_dns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """H-07: Pre-DNS resolution validates every returned IP and fails closed on DNS errors."""
+    assert resolve_public_ip("1.1.1.1", 443) == "1.1.1.1"
+    assert resolve_public_ip("[2606:4700:4700::1111]", 443) == "2606:4700:4700::1111"
+
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _fake_addrinfo("93.184.216.34"))
+    assert resolve_public_ip("registry-1.docker.io", 443) == "93.184.216.34"
+    assert (
+        validate_auth_realm_url("https://auth.docker.io/token", resolve_dns=True)
+        == "https://auth.docker.io/token"
+    )
+
+    mixed = [*_fake_addrinfo("93.184.216.34"), *_fake_addrinfo("169.254.169.254")]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: mixed)
+    with pytest.raises(ValueError, match="Rejected forbidden SSRF IP"):
+        resolve_public_ip("dual-record.evil.test", 443)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _fake_addrinfo("not-an-ip"))
+    with pytest.raises(ValueError, match="Rejected forbidden SSRF IP"):
+        resolve_public_ip("malformed.evil.test", 443)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: [])
+    with pytest.raises(ValueError, match="No DNS records"):
+        resolve_public_ip("empty.evil.test", 443)
+
+    def _raise_gai(*_args: object, **_kwargs: object) -> list[tuple[Any, ...]]:
+        raise socket.gaierror("offline")
+
+    monkeypatch.setattr(socket, "getaddrinfo", _raise_gai)
+    with pytest.raises(ValueError, match="DNS resolution failed"):
+        resolve_public_ip("nxdomain.evil.test", 443)
+
+
+@pytest.mark.parametrize(
+    "resolved_ip",
+    [
+        "127.0.0.1",
+        "10.0.0.5",
+        "172.16.0.1",
+        "192.168.1.1",
+        "100.64.0.1",
+        "169.254.169.254",
+        "0.0.0.0",
+        "224.0.0.1",
+        "240.0.0.1",
+        "::1",
+        "fe80::1%eth0",
+        "fc00::1",
+        "::ffff:127.0.0.1",
+        "::ffff:169.254.169.254",
+        "2002:0a00:0001::1",
+        "2001:0000:4136:e378:8000:63bf:f5ff:fffe",
+    ],
+)
+def test_h07_dns_rebinding_non_global_ips_rejected(
+    monkeypatch: pytest.MonkeyPatch, resolved_ip: str
+) -> None:
+    """H-07: Reject every non-global IPv4/IPv6 range returned by DNS resolution."""
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _fake_addrinfo(resolved_ip))
+    with pytest.raises(ValueError, match="Rejected forbidden SSRF IP"):
+        resolve_public_ip("rebind.evil.test", 443)
+
+
+class _FakeRawSocket:
+    def __init__(self) -> None:
+        self.closed = False
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class _FakeTlsContext(ssl.SSLContext):
+    def __new__(cls, *_args: object, **_kwargs: object) -> _FakeTlsContext:
+        return super().__new__(cls, ssl.PROTOCOL_TLS_CLIENT)
+
+    def __init__(self, *, fail_wrap: bool = False) -> None:
+        self.fail_wrap = fail_wrap
+        self.wrapped: list[tuple[Any, str | None]] = []
+
+    def wrap_socket(self, sock: Any, *_args: Any, **kwargs: Any) -> Any:
+        server_hostname = kwargs.get("server_hostname")
+        self.wrapped.append((sock, server_hostname))
+        if self.fail_wrap:
+            raise ssl.SSLError("tls handshake failed")
+        return sock
+
+
+def test_h07_pinned_https_connection_uses_pinned_ip_and_sni(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """H-07: _PinnedHTTPSConnection connects to pinned IP while setting TLS SNI and Host."""
+    default_conn = _PinnedHTTPSConnection("registry-1.docker.io", pinned_ip="93.184.216.34")
+    assert default_conn.host == "registry-1.docker.io"
+    assert default_conn.port == 443
+
+    dialed: list[tuple[tuple[str, int], float | None]] = []
+    raw_ok = _FakeRawSocket()
+
+    def _fake_create_conn(address: tuple[str, int], timeout: float | None = None) -> _FakeRawSocket:
+        dialed.append((address, timeout))
+        return raw_ok
+
+    monkeypatch.setattr(socket, "create_connection", _fake_create_conn)
+    ctx_ok = _FakeTlsContext(fail_wrap=False)
+    conn = _PinnedHTTPSConnection(
+        "registry-1.docker.io:8443",
+        pinned_ip="93.184.216.34",
+        timeout=7.0,
+        context=ctx_ok,
+    )
+    conn.connect()
+    assert conn.host == "registry-1.docker.io"
+    assert conn.port == 8443
+    assert dialed == [(("93.184.216.34", 8443), 7.0)]
+    assert ctx_ok.wrapped == [(raw_ok, "registry-1.docker.io")]
+    assert conn.sock is raw_ok
+
+    raw_fail = _FakeRawSocket()
+    monkeypatch.setattr(socket, "create_connection", lambda *_a, **_k: raw_fail)
+    ctx_fail = _FakeTlsContext(fail_wrap=True)
+    failing_conn = _PinnedHTTPSConnection(
+        "registry-1.docker.io", pinned_ip="93.184.216.34", context=ctx_fail
+    )
+    with pytest.raises(ssl.SSLError, match="tls handshake failed"):
+        failing_conn.connect()
+    assert raw_fail.closed is True
+
+
+def test_h07_pinned_https_handler_resolves_once_and_reuses_redirect_pin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """H-07: _PinnedHTTPSHandler resolves DNS once and honors redirect-pinned IPs."""
+    ctx = ssl.create_default_context()
+    handler = _PinnedHTTPSHandler(context=ctx)
+    dns_calls = 0
+
+    def _counting_dns(*_args: object, **_kwargs: object) -> list[tuple[Any, ...]]:
+        nonlocal dns_calls
+        dns_calls += 1
+        return _fake_addrinfo("93.184.216.34")
+
+    monkeypatch.setattr(socket, "getaddrinfo", _counting_dns)
+    built_conns: list[_PinnedHTTPSConnection] = []
+
+    def _fake_do_open(
+        factory: _PinnedConnectionFactory, req: urllib.request.Request, **kwargs: Any
+    ) -> Any:
+        conn = factory(req.host, timeout=9.0, context=kwargs.get("context"))
+        assert isinstance(conn, _PinnedHTTPSConnection)
+        built_conns.append(conn)
+        fallback = factory(req.host, timeout=None, context=None)
+        assert isinstance(fallback, _PinnedHTTPSConnection)
+        return _FakeUrlOpenResp(200, {}, b"ok")
+
+    monkeypatch.setattr(handler, "do_open", _fake_do_open)
+    req_fresh = urllib.request.Request("https://registry-1.docker.io/v2/")
+    handler.https_open(req_fresh)
+    assert dns_calls == 1
+    assert built_conns[0]._pinned_ip == "93.184.216.34"
+    assert built_conns[0].host == "registry-1.docker.io"
+
+    req_pinned = urllib.request.Request("https://cdn.example/blob")
+    req_pinned.__dict__["_pinned_ip"] = "1.1.1.1"
+    handler.https_open(req_pinned)
+    assert dns_calls == 1
+    assert built_conns[1]._pinned_ip == "1.1.1.1"
+
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _fake_addrinfo("10.0.0.1"))
+    with pytest.raises(ValueError, match="Rejected forbidden SSRF IP"):
+        handler.https_open(urllib.request.Request("https://rebind.evil.test/v2/"))
+
+
+def test_h07_redirect_handler_blocks_ssrf_and_enforces_hop_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """H-07: Redirects to private/IMDS/rebinding targets or >5 hops fail closed."""
+    handler = _HttpsOnlyRedirectHandler()
+    base_req = urllib.request.Request("https://registry-1.docker.io/v2/demo/blobs/abc")
+
+    for bad_target in (
+        "https://127.0.0.1/secret",
+        "https://169.254.169.254/latest/meta-data",
+        "https://100.64.0.1/internal",
+        "https://[::1]/secret",
+        "https://user:pass@cdn.example/blob",
+    ):
+        with pytest.raises(ValueError, match="Rejected"):
+            handler.redirect_request(base_req, None, 302, "Found", {}, bad_target)
+
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _fake_addrinfo("169.254.169.254"))
+    with pytest.raises(ValueError, match="Rejected forbidden SSRF IP"):
+        handler.redirect_request(base_req, None, 302, "Found", {}, "https://rebind.evil.test/x")
+
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_a, **_k: _fake_addrinfo("93.184.216.34"))
+    current: urllib.request.Request = base_req
+    for hop in range(1, MAX_REDIRECTS + 1):
+        target = f"https://cdn.example/{hop}"
+        nxt = handler.redirect_request(current, None, 302, "Found", {}, target)
+        assert nxt is not None
+        assert nxt.__dict__["_redirect_hops"] == hop
+        current = nxt
+    with pytest.raises(ValueError, match=f"exceeded max {MAX_REDIRECTS} hops"):
+        handler.redirect_request(current, None, 302, "Found", {}, "https://cdn.example/too-many")
+
+
+def test_h07_transport_bounds_response_and_error_body_size(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """H-07: Bound response and HTTPError body reads to MAX_RESPONSE_BYTES."""
+    assert MAX_REDIRECTS == 5
+    assert MAX_RESPONSE_BYTES == 8 * 1024 * 1024
+
+    transport = UrllibHttpsTransport(max_response_bytes=16)
+    with pytest.raises(ValueError, match="Rejected forbidden SSRF host"):
+        transport.send(HttpRequest("GET", "https://169.254.169.254/latest/meta-data", {}))
+
+    monkeypatch.setattr(
+        transport._opener, "open", lambda _r, timeout=0.0: _FakeUrlOpenResp(200, {}, b"x" * 16)
+    )
+    ok = transport.send(HttpRequest("GET", "https://registry-1.docker.io/v2/", {}))
+    assert ok.body == b"x" * 16
+
+    monkeypatch.setattr(
+        transport._opener, "open", lambda _r, timeout=0.0: _FakeUrlOpenResp(200, {}, b"x" * 17)
+    )
+    with pytest.raises(ValueError, match="exceeded maximum allowed size"):
+        transport.send(HttpRequest("GET", "https://registry-1.docker.io/v2/", {}))
+
+    def _raise_huge_err(_req: urllib.request.Request, timeout: float = 0.0) -> Any:
+        raise urllib.error.HTTPError(
+            "https://registry-1.docker.io/v2/",
+            500,
+            "Err",
+            http.client.HTTPMessage(),
+            io.BytesIO(b"e" * 17),
+        )
+
+    monkeypatch.setattr(transport._opener, "open", _raise_huge_err)
+    with pytest.raises(ValueError, match="exceeded maximum allowed size"):
+        transport.send(HttpRequest("GET", "https://registry-1.docker.io/v2/", {}))

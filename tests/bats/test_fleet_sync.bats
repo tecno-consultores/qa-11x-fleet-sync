@@ -251,6 +251,11 @@ teardown() {
   grep -q -- '--network none' "${MOCK_LOG}"
   grep -q -- '--group qa-11x' "${MOCK_LOG}"
 
+  : >"${MOCK_LOG}"
+  run "${SCRIPT}" export-lock --group ops-11x --output "${out_file}" --manifest "${REPO_ROOT}/fleet-manifest.json" --json
+  [ "${status}" -eq 0 ]
+  grep -q -- '--group ops-11x' "${MOCK_LOG}"
+
   mkdir -p "${FLEET_SYNC_CACHE_DIR}"
   run "${SCRIPT}" export-lock --output "${out_file}"
   [ "${status}" -eq 0 ]

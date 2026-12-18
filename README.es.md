@@ -14,7 +14,7 @@
 **Verificador local-first de digests OCI, certificador de contratos en tiempo de ejecución y rotador atómico de `@sha256:` para la flota de contenedores Docker de [QA-11X](https://github.com/tecno-consultores/qa-11x).**
 
 > **Modelo de Uso Independiente (Importante):**
-> - **Clonar o Instalar Aparte:** Clona `qa-11x-fleet-sync` fuera de tus repositorios de aplicación (o genera/instala el paquete local opcional `.deb` `Architecture: all` vía `make build-deb`). **Nunca incrustes ni copies esta herramienta dentro de repositorios de usuario.**
+> - **Clonar o Instalar Aparte:** Clona `qa-11x-fleet-sync` fuera de tus repositorios de aplicación (o instala el paquete Debian/Ubuntu empaquetado manualmente vía Launchpad.net PPA desde `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json`). **Nunca incrustes ni copies esta herramienta dentro de repositorios de usuario.**
 > - **Cero PyPI y Cero Integración Circular en la Imagen Base:** Biblioteca estándar pura de Python 3.15 (`dependencies = []`, sin publicación en PyPI). **Nunca se integra dentro de `sinfallas/base-python-uv:3.15`** para evitar dependencia circular con la propia imagen base que audita.
 > - **Ejecución Externa sobre Repositorios Objetivo:** Invócala desde tu copia independiente (o `/usr/bin/qa-11x-fleet-sync` mediante `readlink -f`) apuntando a repositorios y manifiestos externos:
 >   `./scripts/fleet-sync.sh <check|verify-contracts|rotate|export-lock> [--manifest <ruta>] [--repo <ruta>]`
@@ -39,7 +39,7 @@ Fijar imágenes Docker por digest OCI multi-arquitectura (`@sha256:...`) es obli
 - **Control 100% local (`QA-GIT-GATE-01`):** Sin GitHub Actions de despliegue remoto, sin bots automáticos de PR y sin `git push` automático. GitHub Actions ejecuta exclusivamente verificación en solo-lectura (`permissions: contents: read`, `persist-credentials: false`, Actions fijadas por SHA-40). Cada rotación, commit y push permanece bajo control explícito del operador local.
 - **Cero contaminación del host (`Rule Zero`):** Solo requiere Docker Engine en el host (sin Python, `pip`, `node`, `jq` ni `make` en el host).
 - **Cero montaje de `docker.sock`:** `check`, `rotate` y `export-lock` corren en contenedores efímeros `--cap-drop=ALL --read-only`; `verify-contracts` se orquesta desde el wrapper Bash del host lanzando **1 contenedor efímero no-root a la vez** (`QA_MAX_CONCURRENT_CONTAINERS=1`, `--rm --restart=no --network none --cap-drop=ALL --security-opt=no-new-privileges:true`).
-- **Endurecimiento SSRF y Redirecciones (`SEC-SSRF-01`):** El transporte OCI en stdlib puro Python 3.15 rechaza URLs no-HTTPS, elimina cabeceras `Authorization` al cambiar de esquema/host/puerto en redirecciones y bloquea `localhost`/`*.localhost` e IPs privadas, loopback, link-local, multicast, reservadas o IPv4-mapeadas en `realm` de `WWW-Authenticate`.
+- **Endurecimiento SSRF, Pre-DNS Pinning y Redirecciones (`SEC-SSRF-01`):** El transporte OCI en stdlib puro Python 3.15 rechaza URLs no-HTTPS, pre-resuelve cada host mediante `socket.getaddrinfo` bloqueando IPs no globales (RFC1918, CGNAT `100.64.0.0/10`, loopback, link-local/IMDS `169.254.0.0/16`, multicast, unspecified, reservadas, IPv6 ULA/link-local/IPv4-mapeadas/6to4/Teredo), fija el socket TCP a la IP verificada con SNI TLS + cabecera `Host` del host original (cerrando TOCTOU de DNS rebinding), limita redirecciones (`<= 5`), elimina `Authorization` al cambiar de origen y acota lecturas de cuerpo (`MAX_RESPONSE_BYTES`).
 - **Modo Dual Clone Git / `.deb` y Continuidad `R2`:** Resuelve su raíz con `readlink -f`, guarda por defecto la caché de certificación en `${FLEET_SYNC_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/qa-11x-fleet-sync}/fleet-certification.json` (modo `0600`), soporta `--manifest <ruta>` externo escribible y re-ancla atómicamente `manifest_sha256` tras `rotate --apply` para que un `export-lock` inmediato emita `certified: true` conservando `certified_at` en `dist/fleet.lock.json` (`schema_version: "1.0"`).
 
 ---
@@ -122,12 +122,12 @@ Genera un archivo determinista `dist/fleet.lock.json` (`schema_version: "1.0"`, 
 Todas las pruebas, laboratorio embebido, mutación y análisis estáticos corren estrictamente dentro de Docker efímero no-root (`Rule Zero`):
 
 ```bash
-make qa-lint      # ruff (CC <= 5), mypy --strict, radon Grado A, bandit, shellcheck -x, shfmt, 100755
-make qa-unit      # pytest (>= 95% líneas y ramas) + BATS + kcov rootless (>= 95%)
-make qa-lab       # laboratorio embebido offline (trimodal + mutantes, < 60s, Zero-Footprint)
-make qa-mutation  # pruebas de mutación offline con mutmut (MSI >= 80%)
-make build-deb    # empaquetado local Rule Zero .deb (Architecture: all) + SHA256SUMS + smoke
-make qa-all       # verificación local completa (qa-lint + qa-unit)
+make qa-lint             # ruff (CC <= 5), mypy --strict, radon Grado A, bandit, shellcheck -x, shfmt, 100755
+make qa-unit             # pytest (>= 95% líneas y ramas) + BATS + kcov rootless (>= 95%)
+make qa-lab              # laboratorio embebido offline (trimodal + mutantes, < 60s, Zero-Footprint)
+make qa-mutation         # pruebas de mutación offline con mutmut (MSI >= 80%)
+make verify-deb-payload  # verifica MANIFEST.json del payload manual Launchpad.net (cero .deb generados)
+make qa-all              # verificación local completa (qa-lint + qa-unit)
 ```
 
 ---
@@ -140,9 +140,9 @@ make qa-all       # verificación local completa (qa-lint + qa-unit)
 | **Motor Central** | [`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x) *(local: `qa-testing-blueprints`)* | Blueprints Estándar QA-11X (`15` stacks), `13` skills modulares, `20` tools MCP canónicas y `14` comandos CLI | `npmjs` (`@sinfallas/mcp-qa-11x`) + MCP Registry |
 | **Portal Público** | [`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website) | Portal oficial unificado de usuario final para toda la suite QA-11X (SSG bilingüe, `/ecosystem/`, `/benchmarks/`, `llms.txt`) | Cloudflare Pages (`https://qa-11x.tecnoconsultores.net/`) |
 | **Laboratorio Ground-Truth** | [`tecno-consultores/qa-11x-lab`](https://github.com/tecno-consultores/qa-11x-lab) | Banco de pruebas multi-stack, ejecutor A/B opt-in (`benchmarks/agentic/`) y E2E encadenado de 9 repos (`E2E-01`/`E2E-02`) | Clone Git local + Docker Regla Cero |
-| **Operaciones de Flota** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Verificador OCI local, certificador de contratos runtime y rotador atómico `@sha256:` (`35` imágenes) | Clone Git aparte + `.deb` (`Architecture: all`, `v1.0.0`) |
+| **Operaciones de Flota** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Verificador OCI local, certificador de contratos runtime y rotador atómico `@sha256:` (`45` imágenes) | Clone Git aparte + payload manual Launchpad.net PPA |
 | **Adaptadores CI** | [`tecno-consultores/qa-11x-ci-adapters`](https://github.com/tecno-consultores/qa-11x-ci-adapters) | Plantillas CI solo-verificación para GitLab CI Components, Azure DevOps, Bitbucket y Forgejo/Gitea | Referencia Git/SHA-40 (GitHub directo + mirror GitLab) |
-| **Cumplimiento** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Empaquetador determinista sin código fuente de evidencias NIST OSCAL 1.1.3, matriz de trazabilidad e in-toto/SLSA | Clone Git aparte + `.deb` (`Architecture: all`, `v0.3.0`) |
+| **Cumplimiento** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Empaquetador determinista sin código fuente de evidencias NIST OSCAL 1.1.3, matriz de trazabilidad e in-toto/SLSA | Clone Git aparte + payload manual Launchpad.net PPA |
 | **Hub de Gobernanza** | [`tecno-consultores/qa-11x-hub`](https://github.com/tecno-consultores/qa-11x-hub) | Portal self-hosted multi-tenant FastAPI + PG17 RLS + WORM + KeyDB + Vue 3 (cero subida de código fuente) | Docker Compose + Docker Hub (`sinfallas/qa-11x-hub-{api,web}`) |
 | **Estudio Visual** | [`tecno-consultores/qa-11x-ui`](https://github.com/tecno-consultores/qa-11x-ui) | MCP App `SEP-1865` estrictamente solo-lectura en archivo único (`< 2 MiB`, `1` tool modelo) para Antigravity, VS Code y hosts MCP | `npmjs` (`@sinfallas/qa-11x-ui`) + MCP Registry |
 | **Benchmarks** | [`tecno-consultores/qa-11x-bench`](https://github.com/tecno-consultores/qa-11x-bench) | Validador estadístico `$0` offline (`pass^k`, IC bootstrap), registro versionado y generador de `dist/leaderboard.json` | Clone Git local + alimenta `qa-11x-website` |

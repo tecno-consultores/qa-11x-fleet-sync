@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -53,12 +54,12 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
     manifest_path = Path("fleet-manifest.json")
     manifest = load_manifest(manifest_path)
     assert manifest.schema_version == "1.0"
-    assert len(manifest.images) == 36
+    assert len(manifest.images) == 45
     qa_11x = manifest.filter_group("qa-11x")
     third_party = manifest.filter_group("third-party")
-    assert len(qa_11x.images) == 20
-    assert any(spec.id == "sast-opengrep" for spec in qa_11x.images)
+    assert len(qa_11x.images) == 21
     assert len(third_party.images) == 16
+    assert len(qa_11x.images) + len(third_party.images) == 37
     assert {img.source_dir for img in qa_11x.images} == {
         "base-bash-qa",
         "base-dotnet",
@@ -68,6 +69,7 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
         "base-node-ionic",
         "basephpcomposer",
         "base-pyhton-uv",
+        "base-python-poetry",
         "base-rust",
         "base-sast-opengrep",
         "flutter-builder",
@@ -76,14 +78,103 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
         "remote-graphify",
     }
     by_id = manifest.by_id()
-    assert "python-poetry-3.15" not in by_id
+    assert "sast-opengrep" in by_id
     assert "flutter-debug-3.50" in by_id
     assert "flutter-builder" in by_id
-    assert by_id["qa-11x-hub-api-1.0.0"].repo == "sinfallas/qa-11x-hub-api"
-    assert by_id["qa-11x-hub-web-1.0.0"].repo == "sinfallas/qa-11x-hub-web"
     assert "@sha256:9aa9aff3..." in by_id["bash-qa"].short_prefix_patterns
     assert any("BLOQUEO" in p for p in by_id["node-ionic-26"].runtime_probes)
     assert any("opentelemetry-sdk" in p for p in by_id["python-uv-3.15"].runtime_probes)
+
+
+def test_real_fleet_manifest_hub_v120_and_python_poetry() -> None:
+    """H-03/H-04: fleet-manifest.json pins qa-11x-hub 1.2.0 and base-python-poetry:3.15."""
+    by_id = load_manifest(Path("fleet-manifest.json")).by_id()
+    assert "qa-11x-hub-api-1.0.0" not in by_id
+    assert "qa-11x-hub-web-1.0.0" not in by_id
+
+    api = by_id["qa-11x-hub-api-1.2.0"]
+    assert api.group == "qa-11x"
+    assert api.repo == "sinfallas/qa-11x-hub-api"
+    assert api.tag == "1.2.0"
+    assert api.digest == "sha256:57ad64f6f0fcb9d4dd0a10dc7ba14585e7a045b4e6e645505ce6742a4d5eadfb"
+    assert api.runtime_probes == (
+        "python3 -c \"import qa_hub; assert qa_hub.__version__ == '1.2.0'\"",
+    )
+
+    web = by_id["qa-11x-hub-web-1.2.0"]
+    assert web.group == "qa-11x"
+    assert web.repo == "sinfallas/qa-11x-hub-web"
+    assert web.tag == "1.2.0"
+    assert web.digest == "sha256:785a94d93fadf98a0473dafd524a0b1d16b40e7869980267a81212ab8ccb930a"
+
+    py = by_id["python-poetry-3.15"]
+    assert py.group == "qa-11x"
+    assert py.source_dir == "base-python-poetry"
+    assert py.repo == "sinfallas/base-python-poetry"
+    assert py.tag == "3.15"
+    assert py.digest == "sha256:b09bbe82b62367d7ac29f74ba99ec1d70e922698040c444121ccacb6613c3215"
+    assert py.require_non_root is True
+
+
+def test_real_fleet_manifest_ops_11x_group() -> None:
+    """C-01/H-04: fleet-manifest.json registers 8 ops-11x images with real OCI digests."""
+    manifest = load_manifest(Path("fleet-manifest.json"))
+    ops_11x = manifest.filter_group("ops-11x")
+    assert len(ops_11x.images) == 8
+    by_id = ops_11x.by_id()
+    spec = by_id["base-ops-11x"]
+    assert spec.group == "ops-11x"
+    assert spec.source_dir == "ops-11x"
+    assert spec.repo == "sinfallas/base-ops-11x"
+    assert spec.tag == "1.0.1"
+    assert spec.digest == "sha256:fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770"
+    assert spec.required_platforms == ("linux/amd64",)
+    assert spec.require_non_root is True
+    assert len(spec.runtime_probes) == 16
+
+    expected_runtime = {
+        "victoria-metrics-1.114.0": (
+            "victoriametrics/victoria-metrics",
+            "v1.114.0",
+            "sha256:227ad53fd57a4b4430624898a1be0cac39431e1235fa0dc92f567cce38969344",
+        ),
+        "victoria-logs-1.19.0": (
+            "victoriametrics/victoria-logs",
+            "v1.19.0-victorialogs",
+            "sha256:f8953691b4607c69fc54a1e3b3da2416fc1abba9b0bd18ac3a08da4d7a908dd4",
+        ),
+        "glitchtip-4.2.5": (
+            "glitchtip/glitchtip",
+            "v4.2.5",
+            "sha256:088939298aa5ccbe5de8b2a31fe92449884308912672ceacfc340c212f347bc1",
+        ),
+        "crowdsec-1.6.8": (
+            "crowdsecurity/crowdsec",
+            "v1.6.8",
+            "sha256:a018d49f36bffe6fa3b9c404303714004ff2722b160ba9889ae6470be0e2a1f1",
+        ),
+        "beszel-0.10.2": (
+            "henrygd/beszel",
+            "0.10.2",
+            "sha256:ea909d20f1526ae2ae27f616a9dcfbb3378f68e65873213dc74f5bbe38f4e863",
+        ),
+        "ollama-0.6.5": (
+            "ollama/ollama",
+            "0.6.5",
+            "sha256:96b7667cb536ab69bfd5cc0c2bd1e29602218e076fe6d34f402b786f17b4fde0",
+        ),
+        "bifrost": (
+            "maximhq/bifrost",
+            "latest",
+            "sha256:1d0a243bf1d1c3e52c4673e0b8a0fca937774c3172e46023d1b5865cde76352e",
+        ),
+    }
+    actual_runtime = {
+        img.id: (img.repo, img.tag, img.digest)
+        for img in ops_11x.images
+        if img.id != "base-ops-11x"
+    }
+    assert actual_runtime == expected_runtime
 
 
 def test_reject_duplicate_json_keys_and_invalid_json() -> None:
@@ -279,3 +370,43 @@ def test_manifest_serialization_and_digest_edge_guards() -> None:
                 ],
             }
         )
+
+
+def _validate_deb_payload_entry(repo_root: Path, entry: dict[str, Any]) -> str:
+    src_rel = str(entry["source"])
+    dest = str(entry["destination"])
+    mode = str(entry["mode"])
+    assert not src_rel.startswith("/")
+    assert ".." not in Path(src_rel).parts
+    assert dest.startswith("/")
+    assert mode in {"0755", "0644"}
+    raw_path = repo_root / src_rel
+    assert not raw_path.is_symlink()
+    src_path = raw_path.resolve()
+    assert src_path.is_relative_to(repo_root.resolve())
+    assert src_path.is_file()
+    assert bool(src_path.stat().st_mode & stat.S_IXUSR) == (mode == "0755")
+    return src_rel
+
+
+def test_launchpad_deb_payload_manifest_is_valid_and_complete() -> None:
+    """H-05: validate manual Launchpad.net PPA payload MANIFEST.json and zero legacy deb dir."""
+    repo_root = Path(__file__).resolve().parent.parent
+    assert not (repo_root / "packaging/deb").exists()
+    manifest_path = repo_root / "packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json"
+    doc = load_strict_json(manifest_path.read_text(encoding="utf-8"))
+    assert isinstance(doc, dict)
+    assert doc["policy"] == "manual-launchpad-ppa-only"
+    assert doc["package"] == "qa-11x-fleet-sync"
+    assert doc["architecture"] == "all"
+    assert "docker.io | docker-ce-cli" in doc["recommends"]
+    assert isinstance(doc["depends"], list)
+    assert isinstance(doc["conflicts"], list)
+    declared = {_validate_deb_payload_entry(repo_root, entry) for entry in doc["files"]}
+    assert "scripts/fleet-sync.sh" in declared
+    assert "fleet-manifest.json" in declared
+    assert "LICENSE" in declared
+    py_sources = {
+        p.relative_to(repo_root).as_posix() for p in (repo_root / "src/fleet_sync").glob("*.py")
+    }
+    assert py_sources.issubset(declared)

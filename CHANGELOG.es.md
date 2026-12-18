@@ -8,6 +8,9 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 ## [Unreleased]
 
 ### Agregado
+- **Estabilización Ola 5.5 (`v1.2.1`, `C-01`, `H-03`, `H-05`, `H-07`, `M-05`, `M-07`):**
+  - Registrado `"group": "ops-11x"` (`7` digests OCI upstream reales para `ops-11x`) y sincronizados `qa-11x-hub` `1.2.0` + `base-python-poetry:3.15` (`C-01`, `H-03`).
+  - Migrada la distribución Debian a payloads verificados para Launchpad.net (`packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json`, `0` constructores `.deb`) (`H-05`), endurecido `oci_transport.py` con `_PinnedHTTPSConnection` pre-DNS, revalidación de redirecciones y `MAX_BYTES` (`H-07`), purgado `graphify-out/graphify-out/` anidado, actualizado `architecture/qa-11x-fleet-sync.calm.json` a `QA-11X v3.23` y regenerado Graphify AST (`810` nodos / `0` violaciones).
 - **Mandato #5 — Economía Estricta de Tokens para Agentes IA (`QA-AI-TOKEN-ECON-01`, `src/fleet_sync/cli.py`, `tests/lab/verify_lab.py`, `tests/test_cli.unit.py`):**
   - Migrada la salida CLI `--json` a JSON compacto minificado libre de ANSI (`PASS <= 2 KB`) con truncamiento acotado de listas (`--limit` por defecto `20`, opt-in `--full`, `truncated: true`, `remaining: N`, `FAIL <= 8 KB`) y errores JSON compactos sin alterar `fleet.lock.json` ni sidecars en disco.
   - Añadidas aserciones offline `QA-AI-TOKEN-ECON-01` (`PASS <= 2 KB`, `FAIL` masivo `<= 8 KB`, `0` ANSI, `llms.txt <= 4 KB`, `AGENTS.md <= 8 KB`) en `tests/lab/verify_lab.py`.
