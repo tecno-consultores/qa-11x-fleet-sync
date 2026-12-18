@@ -7,7 +7,10 @@ All notable changes to **qa-11x-fleet-sync** are documented in this file (Keep a
 
 ## [Unreleased]
 
-### Added
+## [1.1.1] - 2026-12-18
+
+### Added & Changed
+- **Hub `1.2.1` Multi-Arch Digest Sync & Launchpad Symlink Manifest:** Rotated `qa-11x-hub-api:1.2.1@sha256:0954bfa0...` and `qa-11x-hub-web:1.2.1@sha256:1c72f745...` in `fleet-manifest.json`, and updated `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json` with `/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh` + `/usr/bin/qa-11x-fleet-sync` symlink metadata.
 - **Wave 5.5 Stabilization (`v1.2.1`, `C-01`, `H-03`, `H-05`, `H-07`, `M-05`, `M-07`):**
   - Registered `"group": "ops-11x"` (`7` real upstream OCI digests for `ops-11x`) and synced `qa-11x-hub` `1.2.0` + `base-python-poetry:3.15` (`C-01`, `H-03`).
   - Migrated Debian distribution to verified Launchpad.net payloads (`packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json`, `0` `.deb` builders) (`H-05`), hardened `oci_transport.py` with Pre-DNS `_PinnedHTTPSConnection`, redirect revalidation & `MAX_BYTES` (`H-07`), purged nested `graphify-out/graphify-out/`, upgraded `architecture/qa-11x-fleet-sync.calm.json` to `QA-11X v3.23`, and rebuilt Graphify AST (`810` nodes / `0` violations).

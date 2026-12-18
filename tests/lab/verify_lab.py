@@ -540,11 +540,11 @@ def _verify_full_catalog_export(work_root: Path) -> None:
     )
     _require(groups["ops-11x"] == 8, f"Expected 8 ops-11x images, got {groups['ops-11x']}")
     by_id = {entry["id"]: entry for entry in doc["images"]}
-    api_sha = "sha256:57ad64f6f0fcb9d4dd0a10dc7ba14585e7a045b4e6e645505ce6742a4d5eadfb"
-    web_sha = "sha256:785a94d93fadf98a0473dafd524a0b1d16b40e7869980267a81212ab8ccb930a"
+    api_sha = "sha256:0954bfa0d13811d147894cea66f5d46b2ba77faefcbbb42a211ab674cab43f3b"
+    web_sha = "sha256:1c72f745f7327faac5fda074c3c556ad448e4948a7a908a57838371c5563e194"
     poetry_sha = "sha256:b09bbe82b62367d7ac29f74ba99ec1d70e922698040c444121ccacb6613c3215"
-    _require(by_id["qa-11x-hub-api-1.2.0"]["digest"] == api_sha, "Unexpected hub-api digest")
-    _require(by_id["qa-11x-hub-web-1.2.0"]["digest"] == web_sha, "Unexpected hub-web digest")
+    _require(by_id["qa-11x-hub-api-1.2.1"]["digest"] == api_sha, "Unexpected hub-api digest")
+    _require(by_id["qa-11x-hub-web-1.2.1"]["digest"] == web_sha, "Unexpected hub-web digest")
     _require(by_id["python-poetry-3.15"]["digest"] == poetry_sha, "Unexpected poetry digest")
 
 

@@ -474,12 +474,12 @@
       ]
     },
     {
-      "id": "qa-11x-hub-api-1.2.0",
+      "id": "qa-11x-hub-api-1.2.1",
       "group": "qa-11x",
       "source_dir": "qa-11x-hub",
       "repo": "sinfallas/qa-11x-hub-api",
-      "tag": "1.2.0",
-      "digest": "sha256:57ad64f6f0fcb9d4dd0a10dc7ba14585e7a045b4e6e645505ce6742a4d5eadfb",
+      "tag": "1.2.1",
+      "digest": "sha256:0954bfa0d13811d147894cea66f5d46b2ba77faefcbbb42a211ab674cab43f3b",
       "required_platforms": [
         "linux/amd64",
         "linux/arm64"
@@ -490,16 +490,16 @@
         "max_critical": 0
       },
       "runtime_probes": [
-        "python3 -c \"import qa_hub; assert qa_hub.__version__ == '1.2.0'\""
+        "python3 -c \"import qa_hub; assert qa_hub.__version__ == '1.2.1'\""
       ]
     },
     {
-      "id": "qa-11x-hub-web-1.2.0",
+      "id": "qa-11x-hub-web-1.2.1",
       "group": "qa-11x",
       "source_dir": "qa-11x-hub",
       "repo": "sinfallas/qa-11x-hub-web",
-      "tag": "1.2.0",
-      "digest": "sha256:785a94d93fadf98a0473dafd524a0b1d16b40e7869980267a81212ab8ccb930a",
+      "tag": "1.2.1",
+      "digest": "sha256:1c72f745f7327faac5fda074c3c556ad448e4948a7a908a57838371c5563e194",
       "required_platforms": [
         "linux/amd64",
         "linux/arm64"
