@@ -117,11 +117,11 @@ verify-deb-payload:
 			"assert doc.get(\"policy\") == \"manual-launchpad-ppa-only\"" \
 			"assert doc.get(\"package\") == \"qa-11x-fleet-sync\"" \
 			"assert doc.get(\"architecture\") == \"all\"" \
-			"for key in (\"depends\", \"recommends\", \"conflicts\", \"files\"):" \
+			"for key in (\"depends\", \"recommends\", \"conflicts\", \"symlinks\", \"files\"):" \
 			"    assert isinstance(doc.get(key), list), f\"Missing list: {key}\"" \
 			"assert doc[\"files\"], \"Empty files list\"" \
 			"git_bin = shutil.which(\"git\") if (root / \".git\").exists() else None" \
-			"sources = set()" \
+			"sources, dests = set(), set()" \
 			"for entry in doc[\"files\"]:" \
 			"    src_rel, dest, mode = entry[\"source\"], entry[\"destination\"], entry[\"mode\"]" \
 			"    assert not src_rel.startswith(\"/\") and \"..\" not in pathlib.PurePosixPath(src_rel).parts" \
@@ -137,6 +137,9 @@ verify-deb-payload:
 			"            want = \"100755\" if mode == \"0755\" else \"100644\"" \
 			"            assert out.split()[0] == want, f\"Git mode mismatch: {src_rel}\"" \
 			"    sources.add(src_rel)" \
+			"    dests.add(dest)" \
+			"for sym in doc[\"symlinks\"]:" \
+			"    assert sym[\"link\"].startswith(\"/\") and sym[\"target\"] in dests, f\"Invalid symlink: {sym}\"" \
 			"for p in sorted(root.glob(\"src/fleet_sync/*.py\")):" \
 			"    rel = p.relative_to(root).as_posix()" \
 			"    assert rel in sources, f\"Undeclared payload file: {rel}\"" \

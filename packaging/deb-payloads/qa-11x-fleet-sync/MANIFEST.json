@@ -21,10 +21,16 @@
     "docker.io | docker-ce-cli"
   ],
   "conflicts": [],
+  "symlinks": [
+    {
+      "link": "/usr/bin/qa-11x-fleet-sync",
+      "target": "/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh"
+    }
+  ],
   "files": [
     {
       "source": "scripts/fleet-sync.sh",
-      "destination": "/usr/bin/qa-11x-fleet-sync",
+      "destination": "/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh",
       "mode": "0755",
       "owner": "root",
       "group": "root",

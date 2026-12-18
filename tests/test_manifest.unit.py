@@ -406,6 +406,13 @@ def test_launchpad_deb_payload_manifest_is_valid_and_complete() -> None:
     assert "scripts/fleet-sync.sh" in declared
     assert "fleet-manifest.json" in declared
     assert "LICENSE" in declared
+    assert doc["symlinks"] == [
+        {
+            "link": "/usr/bin/qa-11x-fleet-sync",
+            "target": "/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh",
+        }
+    ]
+    assert doc["files"][0]["destination"] == "/usr/share/qa-11x-fleet-sync/scripts/fleet-sync.sh"
     py_sources = {
         p.relative_to(repo_root).as_posix() for p in (repo_root / "src/fleet_sync").glob("*.py")
     }
