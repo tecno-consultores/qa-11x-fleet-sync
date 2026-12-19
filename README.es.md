@@ -14,7 +14,7 @@
 **Verificador local-first de digests OCI, certificador de contratos en tiempo de ejecución y rotador atómico de `@sha256:` para la flota de contenedores Docker de [QA-11X](https://github.com/tecno-consultores/qa-11x).**
 
 > **Modelo de Uso Independiente (Importante):**
-> - **Clonar o Instalar Aparte:** Clona `qa-11x-fleet-sync` fuera de tus repositorios de aplicación (o instala el paquete Debian/Ubuntu empaquetado manualmente vía Launchpad.net PPA desde `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json`). **Nunca incrustes ni copies esta herramienta dentro de repositorios de usuario.**
+> - **Instalar vía PPA Oficial de Ubuntu o Clonar Aparte:** Instala el paquete `.deb` firmado en vivo en Ubuntu 24.04 LTS (`noble`) / 26.04 LTS (`resolute`) desde [`ppa:sinfallas/stuff`](https://launchpad.net/~sinfallas/+archive/ubuntu/stuff) (`sudo add-apt-repository ppa:sinfallas/stuff && sudo apt update && sudo apt install qa-11x-fleet-sync`, instalando `/usr/bin/qa-11x-fleet-sync` → `/usr/share/qa-11x-fleet-sync/`), o clona `qa-11x-fleet-sync` fuera de tus repositorios de aplicación (`packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json`). **Nunca incrustes ni copies esta herramienta dentro de repositorios de usuario.**
 > - **Cero PyPI y Cero Integración Circular en la Imagen Base:** Biblioteca estándar pura de Python 3.15 (`dependencies = []`, sin publicación en PyPI). **Nunca se integra dentro de `sinfallas/base-python-uv:3.15`** para evitar dependencia circular con la propia imagen base que audita.
 > - **Ejecución Externa sobre Repositorios Objetivo:** Invócala desde tu copia independiente (o `/usr/bin/qa-11x-fleet-sync` mediante `readlink -f`) apuntando a repositorios y manifiestos externos:
 >   `./scripts/fleet-sync.sh <check|verify-contracts|rotate|export-lock> [--manifest <ruta>] [--repo <ruta>]`
@@ -49,6 +49,14 @@ Fijar imágenes Docker por digest OCI multi-arquitectura (`@sha256:...`) es obli
 ### Requisitos previos
 - Docker Engine disponible para el usuario actual no-root.
 - Copias locales de los repositorios QA-11X objetivo que deseas auditar o rotar.
+
+### Opcional: Instalar a Nivel de Sistema vía Launchpad PPA de Ubuntu
+
+```bash
+sudo add-apt-repository ppa:sinfallas/stuff
+sudo apt update && sudo apt install qa-11x-fleet-sync
+# Luego invoca `qa-11x-fleet-sync` en lugar de `./scripts/fleet-sync.sh`
+```
 
 ### 1. Verificar todos los digests fijados (`~2–3s`, cero pulls)
 
@@ -140,9 +148,9 @@ make qa-all              # verificación local completa (qa-lint + qa-unit)
 | **Motor Central** | [`tecno-consultores/qa-11x`](https://github.com/tecno-consultores/qa-11x) *(local: `qa-testing-blueprints`)* | Blueprints Estándar QA-11X (`15` stacks), `13` skills modulares, `20` tools MCP canónicas y `14` comandos CLI | `npmjs` (`@sinfallas/mcp-qa-11x`) + MCP Registry |
 | **Portal Público** | [`tecno-consultores/qa-11x-website`](https://github.com/tecno-consultores/qa-11x-website) | Portal oficial unificado de usuario final para toda la suite QA-11X (SSG bilingüe, `/ecosystem/`, `/benchmarks/`, `llms.txt`) | Cloudflare Pages (`https://qa-11x.tecnoconsultores.net/`) |
 | **Laboratorio Ground-Truth** | [`tecno-consultores/qa-11x-lab`](https://github.com/tecno-consultores/qa-11x-lab) | Banco de pruebas multi-stack, ejecutor A/B opt-in (`benchmarks/agentic/`) y E2E encadenado de 9 repos (`E2E-01`/`E2E-02`) | Clone Git local + Docker Regla Cero |
-| **Operaciones de Flota** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Verificador OCI local, certificador de contratos runtime y rotador atómico `@sha256:` (`45` imágenes) | Clone Git aparte + payload manual Launchpad.net PPA |
+| **Operaciones de Flota** | [`tecno-consultores/qa-11x-fleet-sync`](https://github.com/tecno-consultores/qa-11x-fleet-sync) | Verificador OCI local, certificador de contratos runtime y rotador atómico `@sha256:` (`45` imágenes) | Launchpad PPA (`ppa:sinfallas/stuff`) + clone Git aparte |
 | **Adaptadores CI** | [`tecno-consultores/qa-11x-ci-adapters`](https://github.com/tecno-consultores/qa-11x-ci-adapters) | Plantillas CI solo-verificación para GitLab CI Components, Azure DevOps, Bitbucket y Forgejo/Gitea | Referencia Git/SHA-40 (GitHub directo + mirror GitLab) |
-| **Cumplimiento** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Empaquetador determinista sin código fuente de evidencias NIST OSCAL 1.1.3, matriz de trazabilidad e in-toto/SLSA | Clone Git aparte + payload manual Launchpad.net PPA |
+| **Cumplimiento** | [`tecno-consultores/qa-11x-compliance-bundle`](https://github.com/tecno-consultores/qa-11x-compliance-bundle) | Empaquetador determinista sin código fuente de evidencias NIST OSCAL 1.1.3, matriz de trazabilidad e in-toto/SLSA | Launchpad PPA (`ppa:sinfallas/stuff`) + clone Git aparte |
 | **Hub de Gobernanza** | [`tecno-consultores/qa-11x-hub`](https://github.com/tecno-consultores/qa-11x-hub) | Portal self-hosted multi-tenant FastAPI + PG17 RLS + WORM + KeyDB + Vue 3 (cero subida de código fuente) | Docker Compose + Docker Hub (`sinfallas/qa-11x-hub-{api,web}`) |
 | **Estudio Visual** | [`tecno-consultores/qa-11x-ui`](https://github.com/tecno-consultores/qa-11x-ui) | MCP App `SEP-1865` estrictamente solo-lectura en archivo único (`< 2 MiB`, `1` tool modelo) para Antigravity, VS Code y hosts MCP | `npmjs` (`@sinfallas/qa-11x-ui`) + MCP Registry |
 | **Benchmarks** | [`tecno-consultores/qa-11x-bench`](https://github.com/tecno-consultores/qa-11x-bench) | Validador estadístico `$0` offline (`pass^k`, IC bootstrap), registro versionado y generador de `dist/leaderboard.json` | Clone Git local + alimenta `qa-11x-website` |

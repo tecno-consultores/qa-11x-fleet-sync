@@ -7,6 +7,9 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 
 ## [Unreleased]
 
+### Documentación y Empaquetado
+- **PPA Oficial en Vivo (`ppa:sinfallas/stuff`):** Documentada la instalación del paquete `.deb` firmado en vivo (`qa-11x-fleet-sync` para Ubuntu 24.04 LTS `noble` y Ubuntu 26.04 LTS `resolute`) en `README.{md,es.md}` y añadido `ubuntu-26.04` en `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json`.
+
 ## [1.1.1] - 2026-12-18
 
 ### Agregado y Cambiado
