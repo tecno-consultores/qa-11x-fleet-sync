@@ -1,0 +1,17 @@
+{
+  "rules_sets": [
+    {
+      "kind": "forbidden",
+      "rules": [
+        {
+          "source": "src/fleet_sync/manifest.py",
+          "forbidden": ["src/fleet_sync/cli.py", "src/fleet_sync/rotator.py"]
+        },
+        {
+          "source": "src/fleet_sync/oci_transport.py",
+          "forbidden": ["src/fleet_sync/cli.py", "src/fleet_sync/rotator.py"]
+        }
+      ]
+    }
+  ]
+}

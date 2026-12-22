@@ -7,6 +7,10 @@ All notable changes to **qa-11x-fleet-sync** are documented in this file (Keep a
 
 ## [Unreleased]
 
+### Security, Temporal Tests & Laboratory (2026-12-22 Audit Remediation)
+- **OCI Auth Host-Binding & Non-Root Guard (`CON-04`, `CON-18`):** Restricted Docker Hub Basic Auth strictly to Docker Hub target hosts, keyed token cache by `(target_host, ...)`, validated `config.digest` via regex in `oci_client.py`, enforced `root:*` user checks + trap fixes in `scripts/fleet-sync.sh`, and enforced fail-closed Cosign in `tests/lab/verify_lab.py`.
+- **L08, Governance & `QA-LAB-11X-STD`:** Expanded `[tool.mutmut]` scope, added 3-phase TTL & atomic concurrency tests (`test_ola2b_rotator_and_ttl.unit.py`), `.agents/boundaries.json`, `scripts/actualizar-grafos-graphify.sh`, and 5-scenario `QA-LAB-11X-STD` runner (`tests/lab/run-lab.py --json`, including real `127.0.0.1` loopback 0-byte SSRF trap).
+
 ### Documentation & Packaging
 - **Live Launchpad.net PPA (`ppa:sinfallas/stuff`):** Documented live signed `.deb` installation (`qa-11x-fleet-sync` for Ubuntu 24.04 LTS `noble` and Ubuntu 26.04 LTS `resolute`) in `README.{md,es.md}` and added `ubuntu-26.04` to `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json`.
 

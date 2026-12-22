@@ -179,6 +179,67 @@ def test_dockerhub_credentials_never_sent_to_mcr_or_ghcr() -> None:
     assert compute_check_exit_code([res]) == 10
 
 
+def _relay_token_response(req: HttpRequest, seen_auth_headers: list[str]) -> HttpResponse:
+    auth = req.headers.get("Authorization")
+    if auth:
+        seen_auth_headers.append(auth)
+    return HttpResponse(200, {}, json.dumps({"token": "anon-tok"}).encode())
+
+
+def _relay_registry_response(req: HttpRequest) -> HttpResponse:
+    if "Authorization" not in req.headers:
+        challenge = (
+            'Bearer realm="https://auth.docker.io/token",'
+            'service="registry.docker.io",scope="repository:org/private:pull"'
+        )
+        return HttpResponse(401, {"www-authenticate": challenge}, b"")
+    if req.method == "HEAD":
+        return HttpResponse(200, {}, b"")
+    return HttpResponse(
+        200,
+        {"docker-content-digest": DIGEST_PINNED},
+        _index_body([("linux", "amd64"), ("linux", "arm64")]),
+    )
+
+
+def test_cross_registry_dockerhub_token_relay_blocked() -> None:
+    """[CON-04] Third-party registry returning auth.docker.io realm must never get Basic creds."""
+    seen_auth_headers: list[str] = []
+
+    def handler(req: HttpRequest) -> HttpResponse:
+        if req.url.startswith("https://auth.docker.io/token"):
+            return _relay_token_response(req, seen_auth_headers)
+        return _relay_registry_response(req)
+
+    client = OciRegistryClient(
+        transport=FakeTransport(handler),
+        dockerhub_username="mock-user",
+        dockerhub_token="mock-dockerhub-token-123456",
+    )
+    res = client.check_image(_spec(image_id="evil-relay", repo="ghcr.io/evil/demo", tag="1.0"))
+    assert res.status == CheckStatus.OK
+    assert seen_auth_headers == []
+
+
+def test_config_digest_path_traversal_blocked() -> None:
+    """[CON-04] Invalid config.digest path injection must fail closed before issuing blob GET."""
+    blob_calls: list[str] = []
+    bad_manifest = json.dumps({"config": {"digest": "../../etc/passwd"}}).encode("utf-8")
+
+    def traversal_handler(req: HttpRequest) -> HttpResponse:
+        if "/blobs/" in req.url:
+            blob_calls.append(req.url)
+        if req.method == "HEAD":
+            return HttpResponse(200, {}, b"")
+        return HttpResponse(200, {"docker-content-digest": DIGEST_PINNED}, bad_manifest)
+
+    trav_client = OciRegistryClient(transport=FakeTransport(traversal_handler))
+    trav_res = trav_client.check_image(_spec(image_id="bad-digest"))
+    assert trav_res.status == CheckStatus.ERROR
+    assert "SEC-PATH-01" in trav_res.detail
+    assert blob_calls == []
+
+
 def test_check_broken_404_and_arch_mismatch() -> None:
     def handler_404(req: HttpRequest) -> HttpResponse:
         if req.method == "HEAD":

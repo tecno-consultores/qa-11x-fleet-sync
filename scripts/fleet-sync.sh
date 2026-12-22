@@ -162,7 +162,7 @@ check_non_root_candidate() {
   local default_user
   default_user="$(docker image inspect --format '{{.Config.User}}' "${image_ref}" 2>/dev/null || true)"
   case "${default_user}" in
-    "" | "root" | "0" | 0:*)
+    "" | "root" | "0" | 0:* | root:*)
       return 1
       ;;
   esac
@@ -172,7 +172,6 @@ check_non_root_candidate() {
     --tmpfs /tmp:rw,exec,nosuid,nodev \
     --cap-drop=ALL \
     --security-opt=no-new-privileges:true \
-    -u "$(id -u):$(id -g)" \
     -e HOME=/tmp \
     "${image_ref}" \
     sh -ec 'test "$(id -u)" != "0"' >/dev/null 2>&1
@@ -284,8 +283,11 @@ cmd_verify_contracts() {
   work_dir="$(mktemp -d "${TMPDIR:-/tmp}/fleet-sync-verify.XXXXXX")"
   trivy_cache="${work_dir}/trivy-cache"
   mkdir -p "${work_dir}/jobs" "${trivy_cache}"
-  # shellcheck disable=SC2064
-  trap "rm -rf '${work_dir}'" EXIT INT TERM
+  _FLEET_VERIFY_WORK_DIR="${work_dir}"
+  cleanup_verify_work_dir() {
+    [ -n "${_FLEET_VERIFY_WORK_DIR:-}" ] && rm -rf -- "${_FLEET_VERIFY_WORK_DIR}"
+  }
+  trap cleanup_verify_work_dir EXIT INT TERM
 
   local plan_args=(--manifest /config/fleet-manifest.json --emit-dir /work/jobs ${group_args[@]+"${group_args[@]}"})
   if [ "${select_all}" -eq 1 ]; then

@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "04-trap-loopback-ssrf-and-cross-host-auth",
+  "mode": "trap",
+  "reference_date": "2026-12-15",
+  "clock_phase": "t_active",
+  "expected_exit": 0,
+  "required_rules": ["LOOPBACK_SSRF_ZERO_BYTES", "CROSS_HOST_BASIC_AUTH_STRIPPED", "FORGED_CONFIG_DIGEST_REJECTED"],
+  "forbidden_rules": ["SSRF_BYTES_LEAKED", "BASIC_AUTH_LEAKED"],
+  "runtime_assertions": {
+    "forbid_silent_skip": true,
+    "zero_footprint_sha256": true
+  },
+  "security_invariants": ["con04_loopback_zero_bytes_received", "con04_basic_auth_dockerhub_only", "con04_config_digest_regex"]
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "01-virgin-manifest-validation",
+  "mode": "virgin",
+  "reference_date": "2026-12-15",
+  "clock_phase": "t0",
+  "expected_exit": 0,
+  "required_rules": ["MANIFEST_VALIDATED"],
+  "forbidden_rules": ["MANIFEST_ERROR"],
+  "runtime_assertions": {
+    "forbid_silent_skip": true,
+    "zero_footprint_sha256": true
+  },
+  "security_invariants": ["strict_manifest_digest_validation"]
+}

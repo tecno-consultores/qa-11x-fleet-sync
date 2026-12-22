@@ -155,9 +155,16 @@ def _build_token_url(params: dict[str, str]) -> str:
     return f"{realm}{sep}{urllib.parse.urlencode(query)}"
 
 
-def _dockerhub_basic_header(realm_url: str, username: str, token: str) -> dict[str, str]:
+def _dockerhub_basic_header(
+    target_host: str, realm_url: str, username: str, token: str
+) -> dict[str, str]:
     parsed = urllib.parse.urlparse(realm_url)
-    if parsed.hostname != DOCKER_HUB_AUTH_HOST or not username or not token:
+    if (
+        target_host not in {DOCKER_HUB_REGISTRY, "index.docker.io"}
+        or parsed.hostname != DOCKER_HUB_AUTH_HOST
+        or not username
+        or not token
+    ):
         return {}
     encoded = base64.b64encode(f"{username}:{token}".encode()).decode("ascii")
     return {"Authorization": f"Basic {encoded}"}
@@ -262,17 +269,22 @@ class OciRegistryClient:
         self._token = (
             os.environ.get("DOCKERHUB_TOKEN", "") if dockerhub_token is None else dockerhub_token
         )
-        self._token_cache: dict[tuple[str, str, str], str] = {}
+        self._token_cache: dict[tuple[str, str, str, str], str] = {}
         self._lock = threading.Lock()
 
-    def _fetch_bearer_token(self, params: dict[str, str]) -> str:
-        cache_key = (params["realm"], params.get("service", ""), params.get("scope", ""))
+    def _fetch_bearer_token(self, target_host: str, params: dict[str, str]) -> str:
+        cache_key = (
+            target_host,
+            params["realm"],
+            params.get("service", ""),
+            params.get("scope", ""),
+        )
         with self._lock:
             cached = self._token_cache.get(cache_key)
         if cached:
             return cached
         token_url = _build_token_url(params)
-        headers = _dockerhub_basic_header(token_url, self._username, self._token)
+        headers = _dockerhub_basic_header(target_host, token_url, self._username, self._token)
         resp = self._transport.send(HttpRequest("GET", token_url, headers, self._timeout))
         token = _parse_token_response(resp)
         with self._lock:
@@ -288,7 +300,8 @@ class OciRegistryClient:
         challenge = parse_bearer_challenge(resp.headers.get("www-authenticate", ""))
         if challenge is None:
             return resp
-        bearer = self._fetch_bearer_token(challenge)
+        target_host = (urllib.parse.urlparse(url).hostname or "").lower()
+        bearer = self._fetch_bearer_token(target_host, challenge)
         authed_headers = {**extra_headers, "Authorization": f"Bearer {bearer}"}
         return self._transport.send(HttpRequest(method, url, authed_headers, self._timeout))
 
@@ -299,6 +312,8 @@ class OciRegistryClient:
         digest = config.get("digest") if isinstance(config, dict) else None
         if not isinstance(digest, str):
             return ()
+        if not _VALID_DIGEST_RE.fullmatch(digest):
+            raise ValueError(f"Invalid OCI config digest rejected (SEC-PATH-01): {digest!r}")
         blob_url = f"https://{target.host}/v2/{target.repository}/blobs/{digest}"
         resp = self._request_with_auth("GET", blob_url, {})
         return _parse_blob_platform(resp.body) if resp.status == 200 else ()

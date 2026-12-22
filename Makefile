@@ -77,9 +77,9 @@ qa-unit:
 	@echo "✅ [qa-unit] Python + Bash suites certificadas."
 
 qa-lab:
-	@echo "🧪 [qa-lab] Laboratorio embebido offline (trimodal + mutantes, < 60s, Zero-Footprint)..."
+	@echo "🧪 [qa-lab] Laboratorio embebido offline (QA-LAB-11X-STD + mutantes, < 60s, Zero-Footprint)..."
 	@docker compose --project-directory "$(PROJECT_DIR)" -f "$(COMPOSE_FILE)" run --rm -T -u "$(QA_UID):$(QA_GID)" qa-python \
-		python3 tests/lab/verify_lab.py
+		python3 tests/lab/run-lab.py --json
 	@echo "✅ [qa-lab] Laboratorio embebido offline certificado (Zero-Footprint)."
 
 qa-mutation:

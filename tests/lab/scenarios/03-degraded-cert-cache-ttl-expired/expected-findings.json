@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0.0",
+  "scenario_id": "03-degraded-cert-cache-ttl-expired",
+  "mode": "degraded",
+  "reference_date": "2026-12-15",
+  "clock_phase": "t_expired",
+  "expected_exit": 0,
+  "required_rules": ["CERT_CACHE_EXPIRED_FAIL_CLOSED"],
+  "forbidden_rules": ["EXPIRED_CACHE_ACCEPTED"],
+  "runtime_assertions": {
+    "forbid_silent_skip": true,
+    "zero_footprint_sha256": true
+  },
+  "security_invariants": ["3_phase_cert_cache_ttl_enforced"]
+}

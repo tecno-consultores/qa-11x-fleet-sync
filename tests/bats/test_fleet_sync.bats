@@ -210,6 +210,12 @@ teardown() {
   run env MOCK_INSPECT_USER="root" MOCK_RECORD_RC=1 "${SCRIPT}" verify-contracts --only python-uv-3.15
   [ "${status}" -eq 1 ]
 
+  run env MOCK_INSPECT_USER="root:root" MOCK_RECORD_RC=1 "${SCRIPT}" verify-contracts --only python-uv-3.15
+  [ "${status}" -eq 1 ]
+
+  run env MOCK_INSPECT_USER="0:1000" MOCK_RECORD_RC=1 "${SCRIPT}" verify-contracts --only python-uv-3.15
+  [ "${status}" -eq 1 ]
+
   run env MOCK_PROBE_FAIL=1 MOCK_TRIVY_FAIL=1 MOCK_RECORD_RC=1 "${SCRIPT}" verify-contracts --only python-uv-3.15
   [ "${status}" -eq 1 ]
 

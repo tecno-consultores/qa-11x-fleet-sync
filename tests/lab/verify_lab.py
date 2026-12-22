@@ -386,10 +386,13 @@ def _verify_ssrf_and_redirect_mutants() -> None:
 
 
 def _verify_cosign_mutant(work_root: Path) -> None:
-    """Offline Cosign detached sidecar roundtrip + 1-byte tamper mutant (M49)."""
+    """Offline Cosign detached sidecar roundtrip + 1-byte tamper mutant (M49, fail-closed)."""
     cosign_bin = shutil.which("cosign")
-    if cosign_bin is None:
-        return
+    _require(
+        cosign_bin is not None,
+        "Cosign binary missing in PATH; silent skip is forbidden (CON-16)",
+    )
+    assert cosign_bin is not None
     import subprocess
 
     from fleet_sync.cosign import sidecar_cosign_path, sign_lockfile_cosign, verify_lockfile_cosign
