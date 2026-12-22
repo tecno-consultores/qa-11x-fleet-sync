@@ -45,7 +45,7 @@ def test_cli_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0
-    assert "1.1.1" in capsys.readouterr().out
+    assert "1.1.2" in capsys.readouterr().out
 
 
 def test_cli_check_table_json_and_output(

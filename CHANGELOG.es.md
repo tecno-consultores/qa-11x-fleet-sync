@@ -7,6 +7,8 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-22
+
 ### Seguridad, Pruebas Temporales y Laboratorio (Remediación Auditoría 2026-12-22)
 - **Vinculación de Host OCI y Guardia No-Root (`CON-04`, `CON-18`):** Restringido Basic Auth exclusivamente a hosts Docker Hub, claveada la caché de tokens por `(target_host, ...)`, validado `config.digest` con regex en `oci_client.py`, añadida validación `root:*` y limpieza de trap en `scripts/fleet-sync.sh` y verificación Cosign fail-closed en `tests/lab/verify_lab.py`.
 - **L08, Gobernanza y `QA-LAB-11X-STD`:** Ampliado `[tool.mutmut]`, añadidas pruebas TTL de 3 fases y concurrencia atómica (`test_ola2b_rotator_and_ttl.unit.py`), `.agents/boundaries.json`, `scripts/actualizar-grafos-graphify.sh` y laboratorio `QA-LAB-11X-STD` de 5 escenarios (`tests/lab/run-lab.py --json`, con trampa real `127.0.0.1` loopback de 0 bytes).
