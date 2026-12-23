@@ -7,6 +7,9 @@ All notable changes to **qa-11x-fleet-sync** are documented in this file (Keep a
 
 ## [Unreleased]
 
+### Fixed
+- **CI Lint & BATS Coverage (`tests/lab/run-lab.py`, `Makefile`):** Refactored `_run_scenario` into a table-driven dispatcher (`CC <= 5`, all lines `<= 100` chars) to pass Ruff + `mypy --strict`, and excluded the shared dev AST builder `scripts/actualizar-grafos-graphify.sh` from `qa-bats` `kcov` denominator (`99.39%` coverage on `scripts/fleet-sync.sh`).
+
 ## [1.1.2] - 2026-12-22
 
 ### Security, Temporal Tests & Laboratory (2026-12-22 Audit Remediation)

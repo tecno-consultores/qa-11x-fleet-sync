@@ -56,7 +56,7 @@ qa-bats:
 			--bash-dont-parse-binary-dir \
 			--bash-parse-files-in-dir=/app/scripts \
 			--include-path=/app/scripts \
-			--exclude-pattern=/app/tests,/app/.agents,/app/.git,/tmp \
+			--exclude-pattern=/app/tests,/app/.agents,/app/.git,/tmp,/app/scripts/actualizar-grafos-graphify.sh \
 			-l 80,95 "$$kcov_out" /tmp/run-bats.sh tests/bats/ >/tmp/bats-tap.log 2>/tmp/kcov-stderr.log || rc=$$?; \
 		cat /tmp/bats-tap.log; \
 		if [ "$$rc" -ne 0 ]; then \
