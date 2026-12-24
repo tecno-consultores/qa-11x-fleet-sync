@@ -12,7 +12,7 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A — Standard QA-11X):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que mantenedores y agentes IA vean prioridades vigentes sin ruido histórico.
 > 2. Cuando un hito alcanza `100%`, sus entregables se resumen bajo `## [Unreleased]` en [`CHANGELOG.es.md`](CHANGELOG.es.md) (con espejo en `CHANGELOG.md`) y se gradúa fuera de `ROADMAP.{md,es.md}`.
-> 3. **Historial Entregado (`v0.1.0–v1.1.3`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
+> 3. **Historial Entregado (`v0.1.0–v1.2.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
 
 ---
 
@@ -20,11 +20,11 @@
 
 | Hito | Alcance, Versión Objetivo, Ola y Dependencias | Prioridad y Criterios de Salida Verificables | Estado | Progreso |
 | :--- | :--- | :--- | :---: | :---: |
-| **Backlog Post-`v1.1.x`** | `v1.2.0+` (Opcional / Pospuesto) — Auditorías Locales `docker-qa`, Caché Trivy Tarball Offline y Matrices LTS Secundarias | **Baja** · Mejoras estrictamente opt-in post-`v1.1.x`; cero cambios con ruptura en `fleet.lock.json` `"1.0"` | ⏳ Pendiente | `0%` |
+| **Backlog Post-`v1.2.x`** | `v1.3.0+` (Opcional / Pospuesto) — Auditorías Locales `docker-qa`, Caché Trivy Tarball Offline y Matrices LTS Secundarias | **Baja** · Mejoras estrictamente opt-in post-`v1.1.x`; cero cambios con ruptura en `fleet.lock.json` `"1.0"` | ⏳ Pendiente | `0%` |
 
 ---
 
-## ⏳ Backlog Post-`v1.1.x` (Opcional / Pospuesto)
+## ⏳ Backlog Post-`v1.2.x` (Opcional / Pospuesto)
 
 - [ ] Ejecutar una rotación certificada en vivo bajo control del operador (`./scripts/fleet-sync.sh verify-contracts --group qa-11x` → `rotate --apply`) sobre repositorios hermanos cuando cambien los digests upstream de imágenes base.
 

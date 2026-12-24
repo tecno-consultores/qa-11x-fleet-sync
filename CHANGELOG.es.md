@@ -7,6 +7,8 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
 ### Añadido
 - **Caché/Tarball Trivy Offline, `audit-sources`, `--include-matrix`, `--strict` y `--report-md` (`SPEC-FLEET-V120-OFFLINE-AUDIT`, `src/fleet_sync/{source_audit,reporting,cli}.py`, `scripts/fleet-sync.sh`, `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json`, `tests/`):**
   - Añadidos `--trivy-cache-dir <dir>`, `--offline-trivy-db` (verificación fail-closed de `db/trivy.db` + montaje `:ro` + `--network none --read-only --skip-db-update --offline-scan`) y `--image-tarball <tar>` (montaje `:ro` + `--input /in/image.tar` sin `docker pull`) en `scripts/fleet-sync.sh verify-contracts`.

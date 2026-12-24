@@ -12,7 +12,7 @@
 > **LIVING ROADMAP POLICY (Pattern A — Standard QA-11X):**
 > 1. This file tracks **only active (`🚧 In Progress`) and planned (`⏳ Pending`) milestones** so maintainers and AI agents see current priorities without historical token bloat.
 > 2. Once a milestone reaches `100%`, summarize deliverables under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md) (and mirror in `CHANGELOG.es.md`) and graduate it out of `ROADMAP.{md,es.md}`.
-> 3. **Delivered History (`v0.1.0–v1.1.3`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
+> 3. **Delivered History (`v0.1.0–v1.2.0`):** Permanently preserved in [`CHANGELOG.md`](CHANGELOG.md), [`TESTING.md`](TESTING.md), [`SECURITY.md`](SECURITY.md), and `git log`.
 
 ---
 
@@ -20,11 +20,11 @@
 
 | Milestone | Scope, Target Release, Wave & Dependencies | Priority & Verifiable Exit Criteria | Status | Progress |
 | :--- | :--- | :--- | :---: | :---: |
-| **Post-`v1.1.x` Backlog** | `v1.2.0+` (Optional / Deferred) — Host-Local `docker-qa` Audits, Offline Trivy Tarball Cache & Secondary LTS Matrices | **Low** · Strictly opt-in post-`v1.1.x` enhancements; zero breaking changes to `fleet.lock.json` `"1.0"` | ⏳ Pending | `0%` |
+| **Post-`v1.2.x` Backlog** | `v1.3.0+` (Optional / Deferred) — Host-Local `docker-qa` Audits, Offline Trivy Tarball Cache & Secondary LTS Matrices | **Low** · Strictly opt-in post-`v1.1.x` enhancements; zero breaking changes to `fleet.lock.json` `"1.0"` | ⏳ Pending | `0%` |
 
 ---
 
-## ⏳ Post-`v1.1.x` Backlog (Optional / Deferred)
+## ⏳ Post-`v1.2.x` Backlog (Optional / Deferred)
 
 - [ ] Execute an operator-triggered live certified rotation (`./scripts/fleet-sync.sh verify-contracts --group qa-11x` → `rotate --apply`) across sibling repositories whenever upstream base image digests change.
 
