@@ -27,10 +27,6 @@
 ## ⏳ Post-`v1.1.x` Backlog (Optional / Deferred)
 
 - [ ] Execute an operator-triggered live certified rotation (`./scripts/fleet-sync.sh verify-contracts --group qa-11x` → `rotate --apply`) across sibling repositories whenever upstream base image digests change.
-- [ ] Support persistent read-write and offline Trivy vulnerability DB caches (`--trivy-cache-dir`, `--offline-trivy-db`) plus local image tarball scanning (`docker save` mounted `:ro` into a `--network none --read-only` Trivy container).
-- [ ] Add `audit-sources --docker-qa-dir <path>` to cross-check local `docker-qa/*/docker-bake.hcl` targets and `buildqa.sh` paths against `fleet-manifest.json`.
-- [ ] Support opt-in secondary LTS/version matrices declared in `docker-bake.hcl` (Python `3.11–3.14`, Node `22/24`, PHP `8.2–8.4`) under `--include-matrix`.
-- [ ] Add `rotate --dry-run --strict` and `--report-md <path>` human-reviewable multi-repo summaries.
 
 ---
 

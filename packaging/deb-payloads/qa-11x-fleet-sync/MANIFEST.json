@@ -118,8 +118,24 @@
       "conffile": false
     },
     {
+      "source": "src/fleet_sync/reporting.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/reporting.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
       "source": "src/fleet_sync/rotator.py",
       "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/rotator.py",
+      "mode": "0644",
+      "owner": "root",
+      "group": "root",
+      "conffile": false
+    },
+    {
+      "source": "src/fleet_sync/source_audit.py",
+      "destination": "/usr/share/qa-11x-fleet-sync/src/fleet_sync/source_audit.py",
       "mode": "0644",
       "owner": "root",
       "group": "root",

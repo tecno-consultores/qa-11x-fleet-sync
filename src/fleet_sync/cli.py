@@ -47,13 +47,15 @@ from fleet_sync.oci_client import (
     OciRegistryClient,
     compute_check_exit_code,
 )
+from fleet_sync.reporting import write_rotation_report_md
 from fleet_sync.rotator import RotateOptions, RotationError, rotate_repositories
+from fleet_sync.source_audit import SourceAuditError, audit_docker_qa_sources
 
 DEFAULT_MANIFEST = Path("fleet-manifest.json")
 DEFAULT_LOCK_OUTPUT = Path("dist/fleet.lock.json")
 DEFAULT_JSON_LIMIT = 20
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
-_BOUNDED_LIST_KEYS = ("results", "errors", "candidates", "changes")
+_BOUNDED_LIST_KEYS = ("results", "errors", "candidates", "changes", "issues", "matrix_targets")
 
 
 def _strip_ansi_obj(value: Any) -> Any:
@@ -261,6 +263,24 @@ def _handle_record_certification(args: argparse.Namespace) -> int:
     return 1 if failed_count else 0
 
 
+def _emit_rotate_output(summary: Any, args: argparse.Namespace) -> None:
+    if args.json:
+        _emit_json_args(summary.to_dict(), args)
+        return
+    sys.stdout.write(
+        f"[{summary.mode}] certified={summary.certified} "
+        f"files_scanned={summary.files_scanned} files_changed={summary.files_changed} "
+        f"replacements={summary.total_replacements} "
+        f"manifest_updated={summary.manifest_updated}\n"
+    )
+
+
+def _rotate_exit_code(args: argparse.Namespace, apply_mode: bool, replacements: int) -> int:
+    if args.strict and not apply_mode and replacements > 0:
+        return 10
+    return 0
+
+
 def _handle_rotate(args: argparse.Namespace) -> int:
     options = RotateOptions(
         manifest_path=Path(args.manifest),
@@ -269,16 +289,28 @@ def _handle_rotate(args: argparse.Namespace) -> int:
         cache_path=_resolve_cache_arg(args.cache_file),
     )
     summary = rotate_repositories(options)
+    if args.report_md:
+        write_rotation_report_md(summary, Path(args.report_md))
+    _emit_rotate_output(summary, args)
+    return _rotate_exit_code(args, options.apply, summary.total_replacements)
+
+
+def _handle_audit_sources(args: argparse.Namespace) -> int:
+    manifest = load_manifest(Path(args.manifest)).filter_group(args.group)
+    report = audit_docker_qa_sources(
+        manifest,
+        Path(args.docker_qa_dir),
+        include_matrix=bool(args.include_matrix),
+    )
     if args.json:
-        _emit_json_args(summary.to_dict(), args)
+        _emit_json_args(report.to_dict(), args)
     else:
+        tag = "OK" if report.ok else "FAIL"
         sys.stdout.write(
-            f"[{summary.mode}] certified={summary.certified} "
-            f"files_scanned={summary.files_scanned} files_changed={summary.files_changed} "
-            f"replacements={summary.total_replacements} "
-            f"manifest_updated={summary.manifest_updated}\n"
+            f"[audit-sources] {tag} checked={report.checked_images} "
+            f"issues={len(report.issues)} matrix_targets={len(report.matrix_targets)}\n"
         )
-    return 0
+    return 0 if report.ok else 1
 
 
 def _handle_export_lock(args: argparse.Namespace) -> int:
@@ -366,6 +398,7 @@ COMMAND_HANDLERS: dict[str, Callable[[argparse.Namespace], int]] = {
     "plan-contracts": _handle_plan_contracts,
     "record-certification": _handle_record_certification,
     "rotate": _handle_rotate,
+    "audit-sources": _handle_audit_sources,
     "export-lock": _handle_export_lock,
     "verify-lock": _handle_verify_lock,
     "verify-cosign": _handle_verify_cosign,
@@ -442,7 +475,34 @@ def _configure_subcommands(subparsers: argparse._SubParsersAction[argparse.Argum
     mode.add_argument("--dry-run", action="store_true", help="Preview changes without writing")
     mode.add_argument("--apply", action="store_true", help="Apply certified changes atomically")
     p_rot.add_argument("--repo", action="append", required=True, help="Target local repo path")
+    p_rot.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit with code 10 in --dry-run mode if pending digest drift is detected",
+    )
+    p_rot.add_argument(
+        "--report-md",
+        default="",
+        help="Optional path to atomically write an auditable Markdown rotation summary",
+    )
     _add_cache_flag(p_rot)
+
+    p_audit = subparsers.add_parser(
+        "audit-sources",
+        help="Cross-check fleet-manifest.json against local docker-qa bakefiles and buildqa.sh",
+    )
+    _add_common_flags(p_audit)
+    _add_group_flag(p_audit)
+    p_audit.add_argument(
+        "--docker-qa-dir",
+        required=True,
+        help="Local docker-qa source tree directory (read-only)",
+    )
+    p_audit.add_argument(
+        "--include-matrix",
+        action="store_true",
+        help="Include secondary LTS version matrix declarations parsed from docker-bake.hcl",
+    )
 
     p_lock = subparsers.add_parser("export-lock", help="Export deterministic fleet.lock.json")
     _add_common_flags(p_lock)
@@ -515,7 +575,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     handler = COMMAND_HANDLERS[args.command]
     try:
         return handler(args)
-    except (ManifestError, ContractError, RotationError, KeyError, ValueError) as exc:
+    except (
+        ManifestError,
+        ContractError,
+        RotationError,
+        SourceAuditError,
+        KeyError,
+        ValueError,
+    ) as exc:
         if getattr(args, "json", False):
             _emit_json({"status": "ERROR", "error": str(exc)})
         else:

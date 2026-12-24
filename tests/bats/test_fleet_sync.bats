@@ -363,3 +363,66 @@ teardown() {
   run "${SCRIPT}" verify-cosign --bad-flag
   [ "${status}" -eq 1 ]
 }
+
+@test "SPEC-FLEET-V120: offline Trivy cache/tarball, audit-sources, and rotate --strict/--report-md" {
+  local trivy_dir="${WORK_TMP}/trivy-cache"
+  mkdir -p "${trivy_dir}/db"
+  printf 'stub-db\n' >"${trivy_dir}/db/trivy.db"
+  local tarball="${WORK_TMP}/sample-image.tar"
+  printf 'tar-bytes\n' >"${tarball}"
+
+  # Offline Trivy DB + tarball scan: --network none, --read-only, :ro cache, --input /in/image.tar, no docker pull
+  : >"${MOCK_LOG}"
+  run "${SCRIPT}" verify-contracts --only python-uv-3.15 \
+    --trivy-cache-dir "${trivy_dir}" --offline-trivy-db --image-tarball "${tarball}"
+  [ "${status}" -eq 0 ]
+  ! grep -q '^pull ' "${MOCK_LOG}"
+  grep -q -- '--skip-db-update --offline-scan' "${MOCK_LOG}"
+  grep -q -- "${trivy_dir}:/tmp/trivy-cache:ro" "${MOCK_LOG}"
+  grep -q -- "${tarball}:/in/image.tar:ro" "${MOCK_LOG}"
+  grep -q -- '--input /in/image.tar' "${MOCK_LOG}"
+
+  # Missing db/trivy.db fails closed under --offline-trivy-db
+  local empty_trivy="${WORK_TMP}/empty-trivy"
+  mkdir -p "${empty_trivy}"
+  run "${SCRIPT}" verify-contracts --only python-uv-3.15 \
+    --trivy-cache-dir "${empty_trivy}" --offline-trivy-db
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Offline Trivy DB missing"* ]]
+
+  # Symlink rejections on --trivy-cache-dir & --image-tarball
+  local sym_trivy="${WORK_TMP}/sym-trivy"
+  ln -s "${trivy_dir}" "${sym_trivy}"
+  run "${SCRIPT}" verify-contracts --only python-uv-3.15 --trivy-cache-dir "${sym_trivy}"
+  [ "${status}" -eq 1 ]
+
+  local sym_tar="${WORK_TMP}/sym.tar"
+  ln -s "${tarball}" "${sym_tar}"
+  run "${SCRIPT}" verify-contracts --only python-uv-3.15 --image-tarball "${sym_tar}"
+  [ "${status}" -eq 1 ]
+
+  # rotate --strict --report-md mounts /report-out:rw and forwards flags
+  local target_repo="${WORK_TMP}/rot-repo"
+  local report_md="${WORK_TMP}/reports/rot.md"
+  mkdir -p "${target_repo}"
+  : >"${MOCK_LOG}"
+  run "${SCRIPT}" rotate --dry-run --strict --report-md "${report_md}" --repo "${target_repo}" --json
+  [ "${status}" -eq 0 ]
+  grep -q -- '--strict' "${MOCK_LOG}"
+  grep -q -- '--report-md /report-out/rot.md' "${MOCK_LOG}"
+
+  # audit-sources mounts docker-qa-dir :ro offline with --include-matrix/--group/--json and fails on missing/bad flags
+  local dqa_dir="${WORK_TMP}/docker-qa"
+  mkdir -p "${dqa_dir}"
+  : >"${MOCK_LOG}"
+  run "${SCRIPT}" audit-sources --docker-qa-dir "${dqa_dir}" --include-matrix --group qa-11x --manifest "${REPO_ROOT}/fleet-manifest.json" --json
+  [ "${status}" -eq 0 ]
+  grep -q -- '--network none' "${MOCK_LOG}"
+  grep -q -- "${dqa_dir}:/docker-qa:ro" "${MOCK_LOG}"
+  grep -q -- '--include-matrix' "${MOCK_LOG}"
+
+  run "${SCRIPT}" audit-sources
+  [ "${status}" -eq 1 ]
+  run "${SCRIPT}" audit-sources --bad-flag
+  [ "${status}" -eq 1 ]
+}

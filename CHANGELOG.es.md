@@ -7,6 +7,12 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 
 ## [Unreleased]
 
+### Añadido
+- **Caché/Tarball Trivy Offline, `audit-sources`, `--include-matrix`, `--strict` y `--report-md` (`SPEC-FLEET-V120-OFFLINE-AUDIT`, `src/fleet_sync/{source_audit,reporting,cli}.py`, `scripts/fleet-sync.sh`, `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json`, `tests/`):**
+  - Añadidos `--trivy-cache-dir <dir>`, `--offline-trivy-db` (verificación fail-closed de `db/trivy.db` + montaje `:ro` + `--network none --read-only --skip-db-update --offline-scan`) y `--image-tarball <tar>` (montaje `:ro` + `--input /in/image.tar` sin `docker pull`) en `scripts/fleet-sync.sh verify-contracts`.
+  - Añadido `audit-sources --docker-qa-dir <ruta> [--include-matrix] [--json]` (`src/fleet_sync/source_audit.py`) para auditar `fleet-manifest.json` contra `docker-bake.hcl`, matrices LTS secundarias y rutas de `buildqa.sh` bajo `SEC-PATH-01`.
+  - Añadidos `--strict` (código `10` ante drift pendiente en `--dry-run`) y reportes atómicos `--report-md <ruta>` (`SEC-PATH-01`/`SEC-06`, `src/fleet_sync/reporting.py`) en `rotate`, registrando ambos módulos nuevos en `MANIFEST.json`.
+
 ## [1.1.3] - 2026-12-24
 
 ### Cambiado

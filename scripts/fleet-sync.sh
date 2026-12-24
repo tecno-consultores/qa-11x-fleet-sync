@@ -28,12 +28,16 @@ Commands:
       Exit codes: 0=OK, 10=DRIFT_STALE, 20=BROKEN_404|ARCH_MISMATCH|ERROR.
 
   verify-contracts [--group qa-11x|third-party|ops-11x] [--all | --only <id>] [--manifest <path>]
-      Pull changed candidates and certify sequentially (1 container at a time):
+      [--trivy-cache-dir <dir>] [--offline-trivy-db] [--image-tarball <tar>]
+      Pull changed candidates (or scan local tarball) and certify sequentially (1 container at a time):
       non-root UID execution, declarative runtime probes, and Trivy gate.
 
-  rotate [--dry-run | --apply] --repo <path> [--repo <path> ...] [--manifest <path>] [--json]
+  rotate [--dry-run | --apply] [--strict] [--report-md <path>] --repo <path> [--repo <path> ...] [--manifest <path>] [--json]
       Preview (--dry-run, :ro) or atomically apply (--apply, certified only)
       @sha256 digest rotations offline (--network none).
+
+  audit-sources --docker-qa-dir <path> [--include-matrix] [--group qa-11x|third-party|ops-11x] [--manifest <path>] [--json]
+      Cross-check fleet-manifest.json against local docker-qa docker-bake.hcl and buildqa.sh offline (:ro).
 
   export-lock [--group qa-11x|third-party|ops-11x] [--output dist/fleet.lock.json] [--manifest <path>] [--cosign-key <pem>] [--json]
       Generate deterministic fleet.lock.json offline (--network none) with optional detached Cosign sidecar.
@@ -177,13 +181,52 @@ check_non_root_candidate() {
     sh -ec 'test "$(id -u)" != "0"' >/dev/null 2>&1
 }
 
+run_trivy_scan() {
+  local slot_dir="$1"
+  local trivy_cache_dir="$2"
+  local offline_db="$3"
+  local image_tarball="$4"
+  local image_ref="$5"
+  local trivy_docker=(run --rm --restart=no --init --cpus="${QA_CPU_LIMIT}" --memory="${QA_MEM_LIMIT}" --pids-limit="${QA_PIDS_LIMIT}" --cap-drop=ALL --security-opt=no-new-privileges:true -u "$(id -u):$(id -g)" -e HOME=/tmp -e TRIVY_CACHE_DIR=/tmp/trivy-cache)
+  local trivy_args=(image --scanners vuln --severity "HIGH,CRITICAL" --ignore-unfixed --format json)
+  if [ "${offline_db}" -eq 1 ] || [ -n "${image_tarball}" ]; then
+    trivy_docker+=(--network none --read-only --tmpfs "/tmp:rw,nosuid,nodev")
+  fi
+  if [ "${offline_db}" -eq 1 ]; then
+    trivy_docker+=(-v "${trivy_cache_dir}:/tmp/trivy-cache:ro")
+    trivy_args+=(--skip-db-update --offline-scan)
+  else
+    trivy_docker+=(-v "${trivy_cache_dir}:/tmp/trivy-cache")
+  fi
+  if [ -n "${image_tarball}" ]; then
+    trivy_docker+=(-v "${image_tarball}:/in/image.tar:ro")
+    trivy_args+=(--input /in/image.tar)
+  else
+    trivy_args+=("${image_ref}")
+  fi
+  local trivy_rc=0
+  docker "${trivy_docker[@]}" "${TRIVY_IMG}" "${trivy_args[@]}" \
+    >"${slot_dir}/trivy.json" 2>"${slot_dir}/trivy.stderr" || trivy_rc=$?
+  printf '%s\n' "${trivy_rc}" >"${slot_dir}/trivy_rc"
+}
+
 run_single_candidate() {
   local slot_dir="$1"
   local trivy_cache_dir="$2"
+  local offline_db="${3:-0}"
+  local image_tarball="${4:-}"
   local img_id image_ref req_non_root
   img_id="$(cat "${slot_dir}/id")"
   image_ref="$(cat "${slot_dir}/image_ref")"
   req_non_root="$(cat "${slot_dir}/require_non_root")"
+
+  if [ -n "${image_tarball}" ]; then
+    printf '1\n' >"${slot_dir}/non_root_ok"
+    printf '0\n' >"${slot_dir}/probes_passed"
+    printf '0\n' >"${slot_dir}/probes_total"
+    run_trivy_scan "${slot_dir}" "${trivy_cache_dir}" "${offline_db}" "${image_tarball}" "${image_ref}"
+    return 0
+  fi
 
   echo "[verify-contracts] Pulling candidate ${img_id} (${image_ref})..." >&2
   if ! docker pull "${image_ref}" >/dev/null; then
@@ -226,29 +269,15 @@ run_single_candidate() {
   printf '%s\n' "${probes_passed}" >"${slot_dir}/probes_passed"
   printf '%s\n' "${probes_total}" >"${slot_dir}/probes_total"
 
-  local trivy_rc=0
-  docker run --rm --restart=no --init \
-    --cpus="${QA_CPU_LIMIT}" \
-    --memory="${QA_MEM_LIMIT}" \
-    --pids-limit="${QA_PIDS_LIMIT}" \
-    --cap-drop=ALL \
-    --security-opt=no-new-privileges:true \
-    -u "$(id -u):$(id -g)" \
-    -e HOME=/tmp \
-    -e TRIVY_CACHE_DIR=/tmp/trivy-cache \
-    -v "${trivy_cache_dir}:/tmp/trivy-cache" \
-    "${TRIVY_IMG}" image \
-    --scanners vuln \
-    --severity HIGH,CRITICAL \
-    --ignore-unfixed \
-    --format json \
-    "${image_ref}" >"${slot_dir}/trivy.json" 2>"${slot_dir}/trivy.stderr" || trivy_rc=$?
-  printf '%s\n' "${trivy_rc}" >"${slot_dir}/trivy_rc"
+  run_trivy_scan "${slot_dir}" "${trivy_cache_dir}" "${offline_db}" "" "${image_ref}"
 }
 
 cmd_verify_contracts() {
   local manifest="${REPO_ROOT}/fleet-manifest.json"
   local select_all=0
+  local offline_db=0
+  local custom_trivy_cache=""
+  local image_tarball=""
   local group_args=()
   local only_ids=()
   while [ "$#" -gt 0 ]; do
@@ -272,17 +301,45 @@ cmd_verify_contracts() {
         manifest="$2"
         shift 2
         ;;
+      --trivy-cache-dir)
+        [ "$#" -ge 2 ] || die "--trivy-cache-dir requires a directory path"
+        custom_trivy_cache="$2"
+        shift 2
+        ;;
+      --offline-trivy-db)
+        offline_db=1
+        shift
+        ;;
+      --image-tarball)
+        [ "$#" -ge 2 ] || die "--image-tarball requires a tarball file path"
+        image_tarball="$2"
+        shift 2
+        ;;
       *)
         die "Unknown option for verify-contracts: $1"
         ;;
     esac
   done
 
-  local abs_manifest work_dir trivy_cache
+  local abs_manifest work_dir trivy_cache abs_tarball=""
   abs_manifest="$(resolve_abs_file "${manifest}")"
   work_dir="$(mktemp -d "${TMPDIR:-/tmp}/fleet-sync-verify.XXXXXX")"
-  trivy_cache="${work_dir}/trivy-cache"
-  mkdir -p "${work_dir}/jobs" "${trivy_cache}"
+  if [ -n "${custom_trivy_cache}" ]; then
+    [ ! -L "${custom_trivy_cache}" ] || die "Symlink rejected for --trivy-cache-dir (SEC-PATH-01)"
+    trivy_cache="$(resolve_abs_dir "${custom_trivy_cache}")"
+  else
+    trivy_cache="${work_dir}/trivy-cache"
+    mkdir -p "${trivy_cache}"
+  fi
+  if [ "${offline_db}" -eq 1 ] && [ ! -f "${trivy_cache}/db/trivy.db" ]; then
+    rm -rf -- "${work_dir}"
+    die "Offline Trivy DB missing at ${trivy_cache}/db/trivy.db (--offline-trivy-db fail-closed)"
+  fi
+  if [ -n "${image_tarball}" ]; then
+    [ ! -L "${image_tarball}" ] || die "Symlink rejected for --image-tarball (SEC-PATH-01)"
+    abs_tarball="$(resolve_abs_file "${image_tarball}")"
+  fi
+  mkdir -p "${work_dir}/jobs"
   _FLEET_VERIFY_WORK_DIR="${work_dir}"
   cleanup_verify_work_dir() {
     [ -n "${_FLEET_VERIFY_WORK_DIR:-}" ] && rm -rf -- "${_FLEET_VERIFY_WORK_DIR}"
@@ -324,7 +381,7 @@ cmd_verify_contracts() {
   local slot
   while IFS= read -r slot; do
     [ -n "${slot}" ] || continue
-    run_single_candidate "${work_dir}/jobs/${slot}" "${trivy_cache}"
+    run_single_candidate "${work_dir}/jobs/${slot}" "${trivy_cache}" "${offline_db}" "${abs_tarball}"
   done <"${work_dir}/jobs/index.txt"
 
   local cache_dir
@@ -345,7 +402,9 @@ cmd_verify_contracts() {
 cmd_rotate() {
   local manifest="${REPO_ROOT}/fleet-manifest.json"
   local apply_mode=0
+  local strict_mode=0
   local json_mode=0
+  local report_md=""
   local repos=()
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -356,6 +415,15 @@ cmd_rotate() {
       --apply)
         apply_mode=1
         shift
+        ;;
+      --strict)
+        strict_mode=1
+        shift
+        ;;
+      --report-md)
+        [ "$#" -ge 2 ] || die "--report-md requires a file path"
+        report_md="$2"
+        shift 2
         ;;
       --repo)
         [ "$#" -ge 2 ] || die "--repo requires a directory path"
@@ -390,10 +458,21 @@ cmd_rotate() {
   else
     cli_args+=(--dry-run)
   fi
+  [ "${strict_mode}" -eq 1 ] && cli_args+=(--strict)
   [ "${json_mode}" -eq 1 ] && cli_args+=(--json)
 
   local mount_args=(-v "${manifest_dir}:/manifest-dir:${mount_mode}")
   cli_args+=(--manifest "/manifest-dir/${manifest_base}")
+
+  if [ -n "${report_md}" ]; then
+    [ ! -L "${report_md}" ] || die "Symlink rejected for --report-md (SEC-PATH-01)"
+    local report_dir report_base
+    mkdir -p "$(dirname "${report_md}")"
+    report_dir="$(resolve_abs_dir "$(dirname "${report_md}")")"
+    report_base="$(basename "${report_md}")"
+    mount_args+=(-v "${report_dir}:/report-out:rw")
+    cli_args+=(--report-md "/report-out/${report_base}")
+  fi
 
   local cache_dir
   cache_dir="$(resolve_cache_dir)"
@@ -415,6 +494,57 @@ cmd_rotate() {
 
   run_python_container none \
     "${mount_args[@]}" \
+    "${PY_IMG}" \
+    python3 -m fleet_sync "${cli_args[@]}"
+}
+
+cmd_audit_sources() {
+  local manifest="${REPO_ROOT}/fleet-manifest.json"
+  local docker_qa_dir=""
+  local include_matrix=0
+  local json_mode=0
+  local group_args=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --docker-qa-dir)
+        [ "$#" -ge 2 ] || die "--docker-qa-dir requires a directory path"
+        docker_qa_dir="$2"
+        shift 2
+        ;;
+      --include-matrix)
+        include_matrix=1
+        shift
+        ;;
+      --group)
+        [ "$#" -ge 2 ] || die "--group requires a group name"
+        group_args=(--group "$2")
+        shift 2
+        ;;
+      --manifest)
+        [ "$#" -ge 2 ] || die "--manifest requires a file path"
+        manifest="$2"
+        shift 2
+        ;;
+      --json)
+        json_mode=1
+        shift
+        ;;
+      *)
+        die "Unknown option for audit-sources: $1"
+        ;;
+    esac
+  done
+  [ -n "${docker_qa_dir}" ] || die "audit-sources requires --docker-qa-dir <path>"
+  [ ! -L "${docker_qa_dir}" ] || die "Symlink rejected for --docker-qa-dir (SEC-PATH-01)"
+  local abs_manifest abs_docker_qa
+  abs_manifest="$(resolve_abs_file "${manifest}")"
+  abs_docker_qa="$(resolve_abs_dir "${docker_qa_dir}")"
+  local cli_args=(audit-sources --manifest /config/fleet-manifest.json --docker-qa-dir /docker-qa ${group_args[@]+"${group_args[@]}"})
+  [ "${include_matrix}" -eq 1 ] && cli_args+=(--include-matrix)
+  [ "${json_mode}" -eq 1 ] && cli_args+=(--json)
+  run_python_container none \
+    -v "${abs_manifest}:/config/fleet-manifest.json:ro" \
+    -v "${abs_docker_qa}:/docker-qa:ro" \
     "${PY_IMG}" \
     python3 -m fleet_sync "${cli_args[@]}"
 }
@@ -616,6 +746,11 @@ main() {
       require_docker
       shift
       cmd_rotate "$@"
+      ;;
+    audit-sources)
+      require_docker
+      shift
+      cmd_audit_sources "$@"
       ;;
     export-lock)
       require_docker
