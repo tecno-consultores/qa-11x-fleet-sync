@@ -12,7 +12,7 @@
 > **POLÍTICA DE HOJA DE RUTA VIVA (Patrón A — Standard QA-11X):**
 > 1. Este archivo registra **únicamente hitos activos (`🚧 En Progreso`) y planificados (`⏳ Pendiente`)** para que mantenedores y agentes IA vean prioridades vigentes sin ruido histórico.
 > 2. Cuando un hito alcanza `100%`, sus entregables se resumen bajo `## [Unreleased]` en [`CHANGELOG.es.md`](CHANGELOG.es.md) (con espejo en `CHANGELOG.md`) y se gradúa fuera de `ROADMAP.{md,es.md}`.
-> 3. **Historial Entregado (`v0.1.0–v1.1.0`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
+> 3. **Historial Entregado (`v0.1.0–v1.1.3`):** Preservado permanentemente en [`CHANGELOG.es.md`](CHANGELOG.es.md), [`TESTING.es.md`](TESTING.es.md), [`SECURITY.es.md`](SECURITY.es.md) y `git log`.
 
 ---
 
@@ -20,11 +20,11 @@
 
 | Hito | Alcance, Versión Objetivo, Ola y Dependencias | Prioridad y Criterios de Salida Verificables | Estado | Progreso |
 | :--- | :--- | :--- | :---: | :---: |
-| **Backlog Post-`v1.0.0`** | `v1.1.0+` (Opcional / Pospuesto) — Auditorías Locales `docker-qa`, Caché Trivy Tarball Offline y Matrices LTS Secundarias | **Baja** · Mejoras estrictamente opt-in post-`v1.0.0`; cero cambios con ruptura en `fleet.lock.json` `"1.0"` | ⏳ Pendiente | `0%` |
+| **Backlog Post-`v1.1.x`** | `v1.2.0+` (Opcional / Pospuesto) — Auditorías Locales `docker-qa`, Caché Trivy Tarball Offline y Matrices LTS Secundarias | **Baja** · Mejoras estrictamente opt-in post-`v1.1.x`; cero cambios con ruptura en `fleet.lock.json` `"1.0"` | ⏳ Pendiente | `0%` |
 
 ---
 
-## ⏳ Backlog Post-`v1.0.0` (Opcional / Pospuesto)
+## ⏳ Backlog Post-`v1.1.x` (Opcional / Pospuesto)
 
 - [ ] Ejecutar una rotación certificada en vivo bajo control del operador (`./scripts/fleet-sync.sh verify-contracts --group qa-11x` → `rotate --apply`) sobre repositorios hermanos cuando cambien los digests upstream de imágenes base.
 - [ ] Soportar caché persistente de lectura/escritura y modo offline para la BD de vulnerabilidades Trivy (`--trivy-cache-dir`, `--offline-trivy-db`) más escaneo de tarball local (`docker save` montado `:ro` en un contenedor Trivy `--network none --read-only`).
@@ -57,7 +57,7 @@
 | :--- | :---: | :--- | :---: | :--- |
 | `fleet-manifest.json` | Dueño | `qa-11x-fleet-sync`, `docker-qa` | `"1.0"` | JSON estricto (sin claves duplicadas), `skip_paths` bajo `SEC-PATH-01`, `@sha256:<64-hex>` obligatorio. |
 | `.agents/.cache/fleet-certification.json` | Dueño | `qa-11x-fleet-sync` (`verify-contracts` → `rotate` → `export-lock`) | `"1.0"` | TTL fail-closed (`24h`), `summary_sha256` canónico, `R2` re-anclado tras `rotate --apply`. |
-| `dist/fleet.lock.json` + `.sha256`/`.hmac`/`.cosign.bundle` | **Dueño** | `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ci-adapters`, `qa-testing-blueprints` (`doctor --fleet-lock`) | `"1.0"` | Fuente Única de Verdad congelada (`manifest_sha256`, `certified_at`, `images[]`, `36` entradas) con sidecars deterministas `.sha256`, `.hmac` con clave opcional y `.cosign.bundle` separado; solo campos aditivos en `1.x`. |
+| `dist/fleet.lock.json` + `.sha256`/`.hmac`/`.cosign.bundle` | **Dueño** | `qa-11x-hub`, `qa-11x-compliance-bundle`, `qa-11x-ci-adapters`, `qa-testing-blueprints` (`doctor --fleet-lock`), `ops-11x` | `"1.0"` | Fuente Única de Verdad congelada (`manifest_sha256`, `certified_at`, `images[]`, `45` entradas: `21` `qa-11x` + `16` `third-party` + `8` `ops-11x`) con sidecars deterministas `.sha256`, `.hmac` con clave opcional y `.cosign.bundle` separado; solo campos aditivos en `1.x`. |
 | Trivy JSON (`SchemaVersion`, `Results[]`) | Consumidor | `aquasec/trivy` (Docker efímero) | `2` | Fallo cerrado ante JSON vacío/corrupto o `HIGH/CRITICAL` por encima de `trivy_gate`. |
 
 - **Invariantes de No-Regresión:** Cero montaje de `/var/run/docker.sock` en cualquier contenedor; estrictamente 1 contenedor a la vez (`QA_MAX_CONCURRENT_CONTAINERS=1`); stdlib puro Python 3.15 (`dependencies = []`, `mypy --strict`, Ruff `C901 <= 5`, `>= 95%` cobertura líneas/ramas); `scripts/fleet-sync.sh` en modo `100755` (`QA-GIT-MODE-01`); cero bots de deploy/push/PR en CI (`QA-GIT-GATE-01`).
@@ -66,8 +66,8 @@
 
 ## 🚫 Fuera de Alcance / Decisiones de No-Hacer
 
-- **OCI 1.1 Referrers API, autenticación privada GHCR/MCR y verificación Cosign/Sigstore (pospuesto post-`v1.0.0`):** Bajo retorno inmediato para las 35 imágenes públicas del catálogo e introduce acoplamiento PKI/red incompatible con el ciclo offline-first `v0.2.0–v1.0.0`.
-- **Dependencias runtime externas en Python, publicación en PyPI o integrar `fleet-sync` dentro de `sinfallas/base-python-uv:3.15`:** Descartado permanentemente (`dependencies = []`, evita dependencia circular con la imagen base que audita; el paquete `.deb` opcional envuelve la CLI de host en solo-lectura reutilizando `base-python-uv:3.15` sin alterarla).
+- **OCI 1.1 Referrers API, autenticación privada GHCR/MCR y logs públicos online Sigstore/Rekor (pospuesto post-`v1.1.x`):** Bajo retorno inmediato para las 45 imágenes públicas del catálogo e introduce acoplamiento PKI/red incompatible con la verificación offline-first (la firma offline Cosign v3 con sidecar separado `.cosign.bundle` y `verify-cosign` en solo lectura se entregaron en `v1.1.0`).
+- **Dependencias runtime externas en Python, publicación en PyPI, `.deb` construidos por IA o integrar `fleet-sync` dentro de `sinfallas/base-python-uv:3.15`:** Descartado permanentemente (`dependencies = []`, evita dependencia circular con la imagen base que audita; la distribución Debian/Ubuntu entrega payloads limpios verificados + `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json` para construcción manual del operador en Launchpad.net `ppa:sinfallas/stuff`).
 - **Bots automatizados de PR, rotaciones remotas en CI o `git push` automático:** Vetado permanentemente por `QA-GIT-GATE-01` (soberanía 100% local del operador; `.github/workflows/ci.yml` permanece solo-verificación).
 - **Montaje de `/var/run/docker.sock` dentro de contenedores:** Vetado permanentemente por Rule Zero; la orquestación de contenedores permanece exclusivamente en el wrapper Bash de host (`scripts/fleet-sync.sh`).
 - **Repositorio separado `qa-11x-fleet-sync-lab`:** Descartado permanentemente; todos los fixtures de laboratorio y mutantes negativos viven en `tests/lab/`.

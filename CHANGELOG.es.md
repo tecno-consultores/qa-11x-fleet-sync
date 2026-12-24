@@ -7,6 +7,11 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-24
+
+### Cambiado
+- **Sincronización de Digests Multi-Arch Hub `1.2.2` y Paridad de Roadmap (`fleet-manifest.json`, `ROADMAP.{md,es.md}`, `tests/`):** Rotados `sinfallas/qa-11x-hub-api:1.2.2@sha256:9d521aa1...` y `sinfallas/qa-11x-hub-web:1.2.2@sha256:6cd349fa...` a los digests multi-arch en vivo de Docker Hub, actualizado `MANIFEST.json` de Launchpad a `1.1.3-1` y sincronizado `ROADMAP.{md,es.md}` (`45` imágenes, Cosign offline entregado en `v1.1.0`).
+
 ### Corregido
 - **Lint CI y Cobertura BATS (`tests/lab/run-lab.py`, `Makefile`):** Refactorizado `_run_scenario` a despacho dirigido por tabla (`CC <= 5`, líneas `<= 100` caracteres) para pasar Ruff + `mypy --strict`, y excluido el helper auxiliar compartido `scripts/actualizar-grafos-graphify.sh` del denominador `kcov` en `qa-bats` (`99.39%` de cobertura en `scripts/fleet-sync.sh`).
 

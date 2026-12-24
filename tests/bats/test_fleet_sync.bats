@@ -53,7 +53,7 @@ case "${sub}" in
     cmd_str="$*"
     case "${cmd_str}" in
       *"-m fleet_sync --version"*)
-        echo "qa-11x-fleet-sync 1.1.2"
+        echo "qa-11x-fleet-sync 1.1.3"
         exit 0
         ;;
       *"-m fleet_sync check"*)
@@ -159,7 +159,7 @@ teardown() {
 @test "version and missing docker guard work cleanly" {
   run "${SCRIPT}" --version
   [ "${status}" -eq 0 ]
-  [[ "${output}" == *"1.1.2"* ]]
+  [[ "${output}" == *"1.1.3"* ]]
   grep -q -- '--network none' "${MOCK_LOG}"
 
   run env PATH="/usr/bin:/bin" "${SCRIPT}" --version

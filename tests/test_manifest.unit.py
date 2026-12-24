@@ -87,25 +87,25 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
 
 
 def test_real_fleet_manifest_hub_v120_and_python_poetry() -> None:
-    """H-03/H-04: fleet-manifest.json pins qa-11x-hub 1.2.1 and base-python-poetry:3.15."""
+    """H-03/H-04: fleet-manifest.json pins qa-11x-hub 1.2.2 and base-python-poetry:3.15."""
     by_id = load_manifest(Path("fleet-manifest.json")).by_id()
     assert "qa-11x-hub-api-1.0.0" not in by_id
     assert "qa-11x-hub-web-1.0.0" not in by_id
 
-    api = by_id["qa-11x-hub-api-1.2.1"]
+    api = by_id["qa-11x-hub-api-1.2.2"]
     assert api.group == "qa-11x"
     assert api.repo == "sinfallas/qa-11x-hub-api"
-    assert api.tag == "1.2.1"
-    assert api.digest == "sha256:0954bfa0d13811d147894cea66f5d46b2ba77faefcbbb42a211ab674cab43f3b"
+    assert api.tag == "1.2.2"
+    assert api.digest == "sha256:9d521aa1f6069744e14d8a0acee731ec9367ab17103da143e3471b881be0dab0"
     assert api.runtime_probes == (
-        "python3 -c \"import qa_hub; assert qa_hub.__version__ == '1.2.1'\"",
+        "python3 -c \"import qa_hub; assert qa_hub.__version__ == '1.2.2'\"",
     )
 
-    web = by_id["qa-11x-hub-web-1.2.1"]
+    web = by_id["qa-11x-hub-web-1.2.2"]
     assert web.group == "qa-11x"
     assert web.repo == "sinfallas/qa-11x-hub-web"
-    assert web.tag == "1.2.1"
-    assert web.digest == "sha256:1c72f745f7327faac5fda074c3c556ad448e4948a7a908a57838371c5563e194"
+    assert web.tag == "1.2.2"
+    assert web.digest == "sha256:6cd349fa9161d327cbb1b6d7b8f69047489839e9f4be5d08dcee254f43616fd8"
 
     py = by_id["python-poetry-3.15"]
     assert py.group == "qa-11x"

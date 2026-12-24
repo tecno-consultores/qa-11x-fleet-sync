@@ -28,7 +28,7 @@ def test_req_006_main_module_import_and_runpy_version(
     assert exc.value.code == 0
     out = capsys.readouterr().out
     assert "qa-11x-fleet-sync" in out
-    assert "1.1.2" in out
+    assert "1.1.3" in out
 
 
 def test_req_006_main_module_runpy_propagates_error_exit(
@@ -56,4 +56,4 @@ def test_req_006_python_dash_m_subprocess() -> None:
         check=False,
     )
     assert proc.returncode == 0
-    assert "qa-11x-fleet-sync 1.1.2" in proc.stdout
+    assert "qa-11x-fleet-sync 1.1.3" in proc.stdout
