@@ -7,6 +7,9 @@ All notable changes to **qa-11x-fleet-sync** are documented in this file (Keep a
 
 ## [Unreleased]
 
+### Added
+- **IaC Base Images (`fleet-manifest.json`, `tests/test_manifest.unit.py`):** Registered `opentofu-1.13` (`sinfallas/base-opentofu:1.13@sha256:83c90756...`, `source_dir: opentofu-all-in-one`) and `terraform-1.17` (`sinfallas/base-terraform:1.17@sha256:7fb28d03...`, `source_dir: terraform-all-in-one`) as multi-arch (`linux/amd64`, `linux/arm64`), non-root (`10001:10001`), Trivy `0 HIGH / 0 CRITICAL` images in group `qa-11x` (`47` total images, `23` `qa-11x` + `16` `third-party` + `8` `ops-11x`).
+
 ## [1.2.0] - 2026-12-24
 
 ### Added

@@ -474,6 +474,58 @@
       ]
     },
     {
+      "id": "opentofu-1.13",
+      "group": "qa-11x",
+      "source_dir": "opentofu-all-in-one",
+      "repo": "sinfallas/base-opentofu",
+      "tag": "1.13",
+      "digest": "sha256:83c907560c762851105633bcf94ebb28cea4a70a3523c3f6c8372b7ba2c90845",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "tofu version >/dev/null",
+        "tflint --version >/dev/null",
+        "conftest --version >/dev/null",
+        "git --version >/dev/null",
+        "jq --version >/dev/null",
+        "test \"${TF_IN_AUTOMATION:-}\" = \"1\"",
+        "test \"${CHECKPOINT_DISABLE:-}\" = \"1\""
+      ]
+    },
+    {
+      "id": "terraform-1.17",
+      "group": "qa-11x",
+      "source_dir": "terraform-all-in-one",
+      "repo": "sinfallas/base-terraform",
+      "tag": "1.17",
+      "digest": "sha256:7fb28d03cf8bb93284398d5c160871993fddc46cf506896f8e9a300c7616a2bf",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "terraform version >/dev/null",
+        "tflint --version >/dev/null",
+        "conftest --version >/dev/null",
+        "git --version >/dev/null",
+        "jq --version >/dev/null",
+        "test \"${TF_IN_AUTOMATION:-}\" = \"1\"",
+        "test \"${CHECKPOINT_DISABLE:-}\" = \"1\""
+      ]
+    },
+    {
       "id": "qa-11x-hub-api-1.2.2",
       "group": "qa-11x",
       "source_dir": "qa-11x-hub",

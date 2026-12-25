@@ -19,7 +19,7 @@
 - `./scripts/fleet-sync.sh --version` | `--help`
 
 ## Key Files & Offline Lab
-- `fleet-manifest.json` — Declarative catalog (`schema_version: "1.0"`, `36` images incl. `sinfallas/base-sast-opengrep:2.2.0`, `runtime_probes`, `trivy_gate`).
+- `fleet-manifest.json` — Declarative catalog (`schema_version: "1.0"`, `47` images incl. `sinfallas/base-sast-opengrep:2.2.0`, `sinfallas/base-opentofu:1.13`, `sinfallas/base-terraform:1.17`, `runtime_probes`, `trivy_gate`).
 - `schemas/fleet-lock.v1.schema.json` — Contract consumed by `qa-11x-hub` (`R2`).
 - `make qa-all` — Ruff (`C901 <= 5`), `mypy --strict`, Bandit, Pytest (`>= 95%` branch), ShellCheck, shfmt, BATS/kcov (`>= 95%`).
 - `make qa-lab` — Embedded trimodal offline lab (`tests/lab/`, `< 60s`, `--network none`, Zero-Footprint).

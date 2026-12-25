@@ -54,12 +54,12 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
     manifest_path = Path("fleet-manifest.json")
     manifest = load_manifest(manifest_path)
     assert manifest.schema_version == "1.0"
-    assert len(manifest.images) == 45
+    assert len(manifest.images) == 47
     qa_11x = manifest.filter_group("qa-11x")
     third_party = manifest.filter_group("third-party")
-    assert len(qa_11x.images) == 21
+    assert len(qa_11x.images) == 23
     assert len(third_party.images) == 16
-    assert len(qa_11x.images) + len(third_party.images) == 37
+    assert len(qa_11x.images) + len(third_party.images) == 39
     assert {img.source_dir for img in qa_11x.images} == {
         "base-bash-qa",
         "base-dotnet",
@@ -74,11 +74,15 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
         "base-sast-opengrep",
         "flutter-builder",
         "karate-labs-docker",
+        "opentofu-all-in-one",
         "qa-11x-hub",
         "remote-graphify",
+        "terraform-all-in-one",
     }
     by_id = manifest.by_id()
     assert "sast-opengrep" in by_id
+    assert "opentofu-1.13" in by_id
+    assert "terraform-1.17" in by_id
     assert "flutter-debug-3.50" in by_id
     assert "flutter-builder" in by_id
     assert "@sha256:9aa9aff3..." in by_id["bash-qa"].short_prefix_patterns

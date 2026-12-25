@@ -426,10 +426,10 @@ def test_cli_export_lock_ops_11x_group(tmp_path: Path, capsys: pytest.CaptureFix
     assert {img["group"] for img in lock_doc["images"]} == {"ops-11x"}
 
 
-def test_cli_export_lock_full_catalog_45_images(
+def test_cli_export_lock_full_catalog_47_images(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """H-04: full fleet-manifest.json export emits all 45 catalog images."""
+    """H-04: full fleet-manifest.json export emits all 47 catalog images."""
     out_lock = tmp_path / "full-fleet.lock.json"
     rc = main(
         [
@@ -445,6 +445,6 @@ def test_cli_export_lock_full_catalog_45_images(
     )
     assert rc == 0
     meta = json.loads(capsys.readouterr().out)
-    assert meta["image_count"] == 45
+    assert meta["image_count"] == 47
     lock_doc = json.loads(out_lock.read_text(encoding="utf-8"))
-    assert len(lock_doc["images"]) == 45
+    assert len(lock_doc["images"]) == 47
