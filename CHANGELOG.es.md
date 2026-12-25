@@ -10,6 +10,9 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 ### Añadido
 - **Imágenes Base IaC (`fleet-manifest.json`, `tests/test_manifest.unit.py`):** Registradas `opentofu-1.13` (`sinfallas/base-opentofu:1.13@sha256:83c90756...`, `source_dir: opentofu-all-in-one`) y `terraform-1.17` (`sinfallas/base-terraform:1.17@sha256:7fb28d03...`, `source_dir: terraform-all-in-one`) como imágenes multi-arch (`linux/amd64`, `linux/arm64`), no-root (`10001:10001`) y Trivy `0 HIGH / 0 CRITICAL` en el grupo `qa-11x` (`47` imágenes totales, `23` `qa-11x` + `16` `third-party` + `8` `ops-11x`).
 
+### Cambiado
+- **Rotación de Digest OpenGrep SAST HCL (`fleet-manifest.json`):** Rotado `sast-opengrep` (`sinfallas/base-sast-opengrep:2.2.0`) al digest multi-arch en vivo `sha256:759284e4b46faf12393d8308d470a32a73894bb957571e11a2992646f5608449` (`42` reglas OWASP/ASVS offline en `11` paquetes incl. HCL de Terraform/OpenTofu, Trivy `0 HIGH / 0 CRITICAL` en `amd64` y `arm64`).
+
 ## [1.2.0] - 2026-12-24
 
 ### Añadido
