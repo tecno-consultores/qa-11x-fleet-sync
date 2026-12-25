@@ -243,8 +243,8 @@ stack_needs_update() {
   # 1. Revisar si existen archivos de código más recientes que graph.json
   local newer_files
   newer_files=$(find "${target_dir}" -maxdepth 7 \
-    \( -name node_modules -o -name .git -o -name dist -o -name coverage -o -name graphify-out -o -name .venv -o -name vendor -o -name .next -o -name .nuxt -o -name .svelte-kit -o -name .angular \) -prune \
-    -o -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.mjs' -o -name '*.cjs' -o -name '*.jsx' -o -name '*.py' -o -name '*.vue' -o -name '*.svelte' -o -name '*.php' -o -name '*.sh' -o -name '*.cs' -o -name '*.java' -o -name '*.kt' -o -name '*.go' -o -name '*.dart' -o -name '*.rs' \) \
+    \( -name node_modules -o -name .git -o -name dist -o -name coverage -o -name graphify-out -o -name .venv -o -name vendor -o -name .next -o -name .nuxt -o -name .astro -o -name .react-router -o -name .tanstack -o -name .svelte-kit -o -name .angular -o -name .terraform \) -prune \
+    -o -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.mjs' -o -name '*.cjs' -o -name '*.jsx' -o -name '*.py' -o -name '*.vue' -o -name '*.svelte' -o -name '*.astro' -o -name '*.php' -o -name '*.sh' -o -name '*.cs' -o -name '*.razor' -o -name '*.cshtml' -o -name '*.java' -o -name '*.kt' -o -name '*.go' -o -name '*.dart' -o -name '*.rs' -o -name '*.tf' -o -name '*.tofu' -o -name '*.hcl' \) \
     -newer "${graph_file}" -print -quit 2>/dev/null || true)
   if [ -n "${newer_files}" ]; then
     return 0
@@ -254,7 +254,7 @@ stack_needs_update() {
   if command -v git &>/dev/null && [ -e "${REPO_ROOT}/.git" ]; then
     local git_code_changes
     git_code_changes=$(git -c core.quotePath=false -C "${REPO_ROOT}" status --porcelain --untracked-files=all "${rel_name}" 2>/dev/null |
-      grep -vE '(\.md$|(^|[ /])(graphify-out|\.next|\.nuxt|\.svelte-kit|\.angular|node_modules|dist|coverage|\.venv|vendor)/)' || true)
+      grep -vE '(\.md$|(^|[ /])(graphify-out|\.next|\.nuxt|\.astro|\.react-router|\.tanstack|\.svelte-kit|\.angular|node_modules|dist|coverage|\.venv|vendor)/)' || true)
     if [ -n "${git_code_changes}" ]; then
       return 0
     fi
@@ -319,14 +319,14 @@ is_active_code_stack() {
   if [ -d "${dir}/src" ] || [ -d "${dir}/app" ]; then
     return 0
   fi
-  if [ -n "$(find "${dir}" -maxdepth 2 -type f \( -name '*.py' -o -name '*.ts' -o -name '*.sh' \) -print -quit 2>/dev/null)" ]; then
+  if [ -n "$(find "${dir}" -maxdepth 2 -type f \( -name '*.py' -o -name '*.ts' -o -name '*.sh' -o -name '*.tf' -o -name '*.tofu' \) -print -quit 2>/dev/null)" ]; then
     return 0
   fi
   return 1
 }
 
 STACKS=()
-for s in fastapi python node-backend vue3 react-frontend php mcp-server ai-evals mobile-appium vibe-rescue bash-scripts dotnet java go flutter rust backend frontend; do
+for s in fastapi python node-backend vue3 react-frontend php mcp-server ai-evals mobile-appium vibe-rescue bash-scripts dotnet java go flutter rust iac backend frontend; do
   if is_active_code_stack "${REPO_ROOT}/${s}"; then
     STACKS+=("${s}")
   fi

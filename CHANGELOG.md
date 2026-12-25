@@ -11,6 +11,7 @@ All notable changes to **qa-11x-fleet-sync** are documented in this file (Keep a
 - **IaC Base Images (`fleet-manifest.json`, `tests/test_manifest.unit.py`):** Registered `opentofu-1.13` (`sinfallas/base-opentofu:1.13@sha256:83c90756...`, `source_dir: opentofu-all-in-one`) and `terraform-1.17` (`sinfallas/base-terraform:1.17@sha256:7fb28d03...`, `source_dir: terraform-all-in-one`) as multi-arch (`linux/amd64`, `linux/arm64`), non-root (`10001:10001`), Trivy `0 HIGH / 0 CRITICAL` images in group `qa-11x` (`47` total images, `23` `qa-11x` + `16` `third-party` + `8` `ops-11x`).
 
 ### Changed
+- **Shared Graphify AST Builder Sync (`scripts/actualizar-grafos-graphify.sh`):** Synced canonical AST builder with `qa-testing-blueprints` (`*.astro`/`*.razor`/`*.cshtml` freshness tracking and `.astro`/`.react-router`/`.tanstack` cache exclusions); `47` fleet images unchanged (`0` new Docker images for Level-1 frameworks and First-Class Kotlin JVM).
 - **OpenGrep SAST HCL Digest Rotation (`fleet-manifest.json`):** Rotated `sast-opengrep` (`sinfallas/base-sast-opengrep:2.2.0`) to live multi-arch digest `sha256:759284e4b46faf12393d8308d470a32a73894bb957571e11a2992646f5608449` (`42` offline OWASP/ASVS rules across `11` packs incl. Terraform/OpenTofu HCL, Trivy `0 HIGH / 0 CRITICAL` on `amd64` and `arm64`).
 
 ## [1.2.0] - 2026-12-24
