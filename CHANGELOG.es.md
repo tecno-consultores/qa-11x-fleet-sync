@@ -7,6 +7,8 @@ Todos los cambios notables en **qa-11x-fleet-sync** se documentan en este archiv
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-31
+
 ### Cambiado
 - **Rotación Multi-Arch `base-ops-11x:2.1.1` y Retiro de Ansible (`fleet-manifest.json`, `tests/test_manifest.unit.py`, `tests/lab/verify_lab.py`):** Rotada la entrada `base-ops-11x` (`sinfallas/base-ops-11x`) de `1.0.1` (solo `linux/amd64`, con Ansible) a la imagen multi-arch `2.1.1@sha256:8b5751ca67ca731d7453166fa0b7cbff49d5494f235ea322b2f652d86962d849` (`linux/amd64` + `linux/arm64`, Trivy `0 HIGH / 0 CRITICAL`, rollback N-1 `2.1.0@sha256:c093b7dc...`) y alineadas sus `15` sondas de runtime con `ops-11x` canónico (retirando `ansible-playbook`/`ansible-lint` y añadiendo `ops-11x version --json >/dev/null`).
 
