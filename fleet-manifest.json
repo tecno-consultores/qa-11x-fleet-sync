@@ -871,10 +871,11 @@
       "group": "ops-11x",
       "source_dir": "ops-11x",
       "repo": "sinfallas/base-ops-11x",
-      "tag": "1.0.1",
-      "digest": "sha256:fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770",
+      "tag": "2.1.1",
+      "digest": "sha256:8b5751ca67ca731d7453166fa0b7cbff49d5494f235ea322b2f652d86962d849",
       "required_platforms": [
-        "linux/amd64"
+        "linux/amd64",
+        "linux/arm64"
       ],
       "require_non_root": true,
       "trivy_gate": {
@@ -894,8 +895,7 @@
         "squawk --version >/dev/null",
         "gitleaks version >/dev/null",
         "greenmask --version >/dev/null",
-        "ansible-playbook --version >/dev/null",
-        "ansible-lint --version >/dev/null",
+        "ops-11x version --json >/dev/null",
         "test \"$(id -u)\" != \"0\"",
         "python3 -c \"import json; d=json.load(open('/opt/ops11x/tool-versions.json')); assert d['schema_version']=='1.0.0'\""
       ]

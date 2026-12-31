@@ -520,7 +520,8 @@ def _verify_ops_11x_group_export(work_root: Path) -> None:
         {entry["group"] for entry in doc["images"]} == {"ops-11x"},
         "Non-ops-11x group leaked into ops-11x export",
     )
-    expected_digest = "sha256:fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770"
+    expected_digest = "sha256:8b5751ca67ca731d7453166fa0b7cbff49d5494f235ea322b2f652d86962d849"
+    _require(by_id["base-ops-11x"]["tag"] == "2.1.1", "Unexpected base-ops-11x tag")
     _require(by_id["base-ops-11x"]["digest"] == expected_digest, "Unexpected base-ops-11x digest")
 
 

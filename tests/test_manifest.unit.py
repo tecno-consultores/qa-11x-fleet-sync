@@ -130,11 +130,13 @@ def test_real_fleet_manifest_ops_11x_group() -> None:
     assert spec.group == "ops-11x"
     assert spec.source_dir == "ops-11x"
     assert spec.repo == "sinfallas/base-ops-11x"
-    assert spec.tag == "1.0.1"
-    assert spec.digest == "sha256:fbaad34a579ccaad932b2cbe191a2b5ab17050a9452ba09ee83cd226f8cd2770"
-    assert spec.required_platforms == ("linux/amd64",)
+    assert spec.tag == "2.1.1"
+    assert spec.digest == "sha256:8b5751ca67ca731d7453166fa0b7cbff49d5494f235ea322b2f652d86962d849"
+    assert spec.required_platforms == ("linux/amd64", "linux/arm64")
     assert spec.require_non_root is True
-    assert len(spec.runtime_probes) == 16
+    assert len(spec.runtime_probes) == 15
+    assert "ops-11x version --json >/dev/null" in spec.runtime_probes
+    assert all("ansible" not in probe for probe in spec.runtime_probes)
 
     expected_runtime = {
         "victoria-metrics-1.114.0": (
