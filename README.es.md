@@ -60,10 +60,10 @@ sudo apt update && sudo apt install qa-11x-fleet-sync
 
 ### 1. Verificar todos los digests fijados (`~2–3s`, cero pulls)
 
-Consulta la API OCI Registry v2 en vivo (peticiones `HEAD`, sin consumir cuota de pulls en Docker Hub) para las `35` imágenes declaradas en `fleet-manifest.json` (`19` `qa-11x` + `16` `third-party`):
+Consulta la API OCI Registry v2 en vivo (peticiones `HEAD`, sin consumir cuota de pulls en Docker Hub) para las `47` imágenes declaradas en `fleet-manifest.json` (`23` `qa-11x` + `16` `third-party` + `8` `ops-11x`):
 
 ```bash
-./scripts/fleet-sync.sh check [--group qa-11x|third-party] [--manifest <ruta>]
+./scripts/fleet-sync.sh check [--group qa-11x|third-party|ops-11x] [--manifest <ruta>]
 ```
 
 Clasifica cada entrada como:
@@ -118,7 +118,7 @@ Genera un archivo determinista `dist/fleet.lock.json` (`schema_version: "1.0"`, 
 
 ## Catálogo Declarativo (`fleet-manifest.json`)
 
-`fleet-manifest.json` (`schema_version: "1.0"`) es la Fuente Única de Verdad para las `35` imágenes fijadas alineadas con los `12` repositorios activos de `docker-qa` más `qa-11x-hub` (`19` entradas `"group": "qa-11x"` con trazabilidad `"source_dir"` + `16` sidecars `"group": "third-party"`). Snippet local opt-in post-build: [`docs/buildqa-hook.sh.example`](docs/buildqa-hook.sh.example).
+`fleet-manifest.json` (`schema_version: "1.0"`) es la Fuente Única de Verdad para las `47` imágenes fijadas alineadas con todos los repositorios activos de `docker-qa` más `qa-11x-hub` y `ops-11x` (`23` entradas `"group": "qa-11x"` con trazabilidad `"source_dir"` + `16` sidecars `"group": "third-party"` + `8` entradas `"group": "ops-11x"`). Snippet local opt-in post-build: [`docs/buildqa-hook.sh.example`](docs/buildqa-hook.sh.example).
 
 ---
 

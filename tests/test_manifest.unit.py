@@ -297,6 +297,9 @@ def test_write_text_atomic_sets_mode_and_cleans_on_error(
     target = tmp_path / "sub" / "out.json"
     write_text_atomic(target, json.dumps({"ok": True}), mode=0o600)
     assert (target.stat().st_mode & 0o777) == 0o600
+    pub_target = tmp_path / "public.json"
+    write_text_atomic(pub_target, json.dumps({"public": True}))
+    assert (pub_target.stat().st_mode & 0o777) == 0o644
 
     def _fail_replace(_src: Path, _dst: Path) -> None:
         raise OSError("simulated replace failure")

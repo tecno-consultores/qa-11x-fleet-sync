@@ -841,3 +841,23 @@ def test_h07_transport_bounds_response_and_error_body_size(
     monkeypatch.setattr(transport._opener, "open", _raise_huge_err)
     with pytest.raises(ValueError, match="exceeded maximum allowed size"):
         transport.send(HttpRequest("GET", "https://registry-1.docker.io/v2/", {}))
+
+
+def test_oci_client_retries_transient_http_statuses(monkeypatch: pytest.MonkeyPatch) -> None:
+    """OciRegistryClient retries HTTP 429/502/503/504 with bounded backoff."""
+    responses = [
+        HttpResponse(status=429, headers={}, body=b""),
+        HttpResponse(status=503, headers={}, body=b""),
+        HttpResponse(status=200, headers={}, body=b"{}"),
+    ]
+    sleeps: list[float] = []
+    monkeypatch.setattr("fleet_sync.oci_client.time.sleep", sleeps.append)
+
+    class _FlakyTransport:
+        def send(self, _req: HttpRequest) -> HttpResponse:
+            return responses.pop(0)
+
+    client = OciRegistryClient(transport=_FlakyTransport())
+    resp = client._request_with_auth("GET", "https://registry-1.docker.io/v2/", {})
+    assert resp.status == 200
+    assert sleeps == [0.25, 0.5]

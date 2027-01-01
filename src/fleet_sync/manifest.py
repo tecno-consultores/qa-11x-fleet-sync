@@ -335,8 +335,7 @@ def write_text_atomic(path: Path, content: str, mode: int | None = None) -> None
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(content)
-        if mode is not None:
-            os.chmod(tmp_path, mode)
+        os.chmod(tmp_path, 0o644 if mode is None else mode)
         os.replace(tmp_path, path)
     except Exception:
         tmp_path.unlink(missing_ok=True)

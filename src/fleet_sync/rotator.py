@@ -200,11 +200,23 @@ def _list_git_tracked_files(repo_root: Path) -> list[str] | None:
     if not git_bin or not (repo_root / ".git").exists():
         return None
     resolved_root = str(repo_root.resolve())
-    proc = subprocess.run(  # nosec B603
-        [git_bin, "-c", f"safe.directory={resolved_root}", "-C", resolved_root, "ls-files", "-z"],
-        capture_output=True,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(  # nosec B603
+            [
+                git_bin,
+                "-c",
+                f"safe.directory={resolved_root}",
+                "-C",
+                resolved_root,
+                "ls-files",
+                "-z",
+            ],
+            capture_output=True,
+            check=False,
+            timeout=30,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RotationError(f"git ls-files timed out for {resolved_root}") from exc
     if proc.returncode != 0:
         detail = proc.stderr.decode("utf-8", errors="replace").strip()
         raise RotationError(f"git ls-files failed for {resolved_root}: {detail}")

@@ -439,3 +439,22 @@ def test_rotator_boundary_mismatches_and_idempotent_apply(tmp_path: Path) -> Non
     assert second.manifest_updated is False
     assert second.files_changed == 0
     assert second.total_replacements == 0
+
+
+def test_git_ls_files_timeout_raises_rotation_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bounded timeout on git ls-files raises RotationError instead of hanging."""
+    import subprocess as sp
+
+    from fleet_sync.rotator import _list_git_tracked_files
+
+    repo = tmp_path / "timeout-repo"
+    (repo / ".git").mkdir(parents=True)
+
+    def _raise_timeout(*_a: object, **_k: object) -> object:
+        raise sp.TimeoutExpired(cmd=["git"], timeout=30)
+
+    monkeypatch.setattr(sp, "run", _raise_timeout)
+    with pytest.raises(RotationError, match="timed out"):
+        _list_git_tracked_files(repo)

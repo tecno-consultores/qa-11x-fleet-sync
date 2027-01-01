@@ -109,6 +109,7 @@ class RawContractOutcome:
     trivy_json_raw: str
     trivy_exit_code: int = 0
     error: str = ""
+    tarball_mode: bool = False
 
 
 @dataclass(frozen=True)
@@ -185,6 +186,7 @@ def _load_slot_outcome(slot_dir: Path) -> RawContractOutcome:
         trivy_json_raw=trivy_raw,
         trivy_exit_code=int(_read_slot_field(slot_dir, "trivy_rc", "1")),
         error=_read_slot_field(slot_dir, "error", ""),
+        tarball_mode=_read_slot_field(slot_dir, "tarball_mode", "0") == "1",
     )
 
 
@@ -314,16 +316,21 @@ def _collect_outcome_errors(
     return [message for failed, message in checks if failed]
 
 
+def _probes_satisfied(spec: ImageSpec, outcome: RawContractOutcome) -> bool:
+    if outcome.tarball_mode and outcome.probes_total == 0:
+        return outcome.probes_passed == 0
+    return outcome.probes_passed == outcome.probes_total and outcome.probes_total == len(
+        spec.runtime_probes
+    )
+
+
 def evaluate_contract_outcome(spec: ImageSpec, outcome: RawContractOutcome) -> ImageCertification:
     """Combine non-root check, runtime probes, and Trivy report into an ImageCertification."""
     digest = validate_digest(outcome.candidate_digest, f"{spec.id}.candidate_digest")
     trivy_res = parse_trivy_report(outcome.trivy_json_raw, spec.trivy_gate)
     flags = _GateFlags(
         non_root_ok=outcome.non_root_ok or not spec.require_non_root,
-        probes_ok=(
-            outcome.probes_passed == outcome.probes_total
-            and outcome.probes_total == len(spec.runtime_probes)
-        ),
+        probes_ok=_probes_satisfied(spec, outcome),
         trivy_ok=trivy_res.passed and outcome.trivy_exit_code == 0,
     )
     errors = _collect_outcome_errors(flags, outcome, trivy_res)

@@ -20,10 +20,10 @@ QA_PIDS_LIMIT="${QA_PIDS_LIMIT:-256}"
 
 usage() {
   cat <<'EOF'
-Usage: ./scripts/fleet-sync.sh <command> [options]
+Usage: qa-11x-fleet-sync <command> [options]
 
 Commands:
-  check [--group qa-11x|third-party|ops-11x] [--json] [--manifest <path>]
+  check [--group qa-11x|third-party|ops-11x] [--workers <n>] [--timeout <sec>] [--output <path>] [--json] [--limit <n>] [--full] [--manifest <path>]
       Inspect upstream OCI digests via HEAD/GET without pulling images.
       Exit codes: 0=OK, 10=DRIFT_STALE, 20=BROKEN_404|ARCH_MISMATCH|ERROR.
 
@@ -32,29 +32,29 @@ Commands:
       Pull changed candidates (or scan local tarball) and certify sequentially (1 container at a time):
       non-root UID execution, declarative runtime probes, and Trivy gate.
 
-  rotate [--dry-run | --apply] [--strict] [--report-md <path>] --repo <path> [--repo <path> ...] [--manifest <path>] [--json]
+  rotate [--dry-run | --apply] [--strict] [--report-md <path>] --repo <path> [--repo <path> ...] [--manifest <path>] [--json] [--limit <n>] [--full]
       Preview (--dry-run, :ro) or atomically apply (--apply, certified only)
       @sha256 digest rotations offline (--network none).
 
   audit-sources --docker-qa-dir <path> [--include-matrix] [--group qa-11x|third-party|ops-11x] [--manifest <path>] [--json]
       Cross-check fleet-manifest.json against local docker-qa docker-bake.hcl and buildqa.sh offline (:ro).
 
-  export-lock [--group qa-11x|third-party|ops-11x] [--output dist/fleet.lock.json] [--manifest <path>] [--cosign-key <pem>] [--json]
+  export-lock [--group qa-11x|third-party|ops-11x] [--output dist/fleet.lock.json] [--manifest <path>] [--cosign-key <pem>] [--json] [--limit <n>] [--full]
       Generate deterministic fleet.lock.json offline (--network none) with optional detached Cosign sidecar.
 
-  verify-lock [--lockfile dist/fleet.lock.json] [--cosign-pub <pem>] [--require-cosign] [--json]
+  verify-lock [--lockfile dist/fleet.lock.json] [--cosign-pub <pem>] [--require-cosign] [--json] [--limit <n>] [--full]
       Verify fleet.lock.json .sha256, optional .hmac, and detached .cosign.bundle offline (--network none).
 
-  verify-cosign --pub <pem> [--group qa-11x|third-party|ops-11x] [--manifest <path>] [--json]
+  verify-cosign --pub <pem> [--group qa-11x|third-party|ops-11x] [--manifest <path>] [--json] [--limit <n>] [--full]
       Verify pinned @sha256 OCI image signatures via Cosign (read-only, zero Docker socket/push).
 
   --version | -V    Show tool version.
   --help    | -h    Show this help message.
 
 Examples:
-  ./scripts/fleet-sync.sh export-lock --output dist/fleet.lock.json --cosign-key ~/.keys/cosign.key --json
-  ./scripts/fleet-sync.sh verify-lock --lockfile dist/fleet.lock.json --cosign-pub ~/.keys/cosign.pub --require-cosign --json
-  ./scripts/fleet-sync.sh verify-cosign --pub ~/.keys/cosign.pub --group qa-11x --json
+  qa-11x-fleet-sync export-lock --output dist/fleet.lock.json --cosign-key ~/.keys/cosign.key --json
+  qa-11x-fleet-sync verify-lock --lockfile dist/fleet.lock.json --cosign-pub ~/.keys/cosign.pub --require-cosign --json
+  qa-11x-fleet-sync verify-cosign --pub ~/.keys/cosign.pub --group qa-11x --json
 
 Exit codes:
   0   OK / PASS
@@ -87,6 +87,7 @@ resolve_cache_dir() {
 
 resolve_abs_file() {
   local raw="$1"
+  [ ! -L "${raw}" ] || die "Symlink rejected (SEC-PATH-01): ${raw}"
   [ -f "${raw}" ] || die "File not found: ${raw}"
   readlink -f "${raw}"
 }
@@ -127,16 +128,26 @@ cmd_version() {
 
 cmd_check() {
   local manifest="${REPO_ROOT}/fleet-manifest.json"
+  local output_file=""
   local extra_flags=()
   while [ "$#" -gt 0 ]; do
     case "$1" in
-      --json)
-        extra_flags+=(--json)
+      -h | --help)
+        usage
+        return 0
+        ;;
+      --json | --full)
+        extra_flags+=("$1")
         shift
         ;;
-      --group)
-        [ "$#" -ge 2 ] || die "--group requires a group name"
-        extra_flags+=(--group "$2")
+      --group | --workers | --timeout | --limit)
+        [ "$#" -ge 2 ] || die "$1 requires a value"
+        extra_flags+=("$1" "$2")
+        shift 2
+        ;;
+      --output)
+        [ "$#" -ge 2 ] || die "--output requires a file path"
+        output_file="$2"
         shift 2
         ;;
       --manifest)
@@ -151,8 +162,18 @@ cmd_check() {
   done
   local abs_manifest
   abs_manifest="$(resolve_abs_file "${manifest}")"
+  local mount_args=(-v "${abs_manifest}:/config/fleet-manifest.json:ro")
+  if [ -n "${output_file}" ]; then
+    [ ! -L "${output_file}" ] || die "Symlink rejected for --output (SEC-PATH-01)"
+    mkdir -p "$(dirname "${output_file}")"
+    local out_dir out_base
+    out_dir="$(resolve_abs_dir "$(dirname "${output_file}")")"
+    out_base="$(basename "${output_file}")"
+    mount_args+=(-v "${out_dir}:/check-out:rw")
+    extra_flags+=(--output "/check-out/${out_base}")
+  fi
   run_python_container online \
-    -v "${abs_manifest}:/config/fleet-manifest.json:ro" \
+    "${mount_args[@]}" \
     "${PY_IMG}" \
     python3 -m fleet_sync check --manifest /config/fleet-manifest.json "${extra_flags[@]}"
 }
@@ -221,6 +242,7 @@ run_single_candidate() {
   req_non_root="$(cat "${slot_dir}/require_non_root")"
 
   if [ -n "${image_tarball}" ]; then
+    printf '1\n' >"${slot_dir}/tarball_mode"
     printf '1\n' >"${slot_dir}/non_root_ok"
     printf '0\n' >"${slot_dir}/probes_passed"
     printf '0\n' >"${slot_dir}/probes_total"
@@ -228,8 +250,9 @@ run_single_candidate() {
     return 0
   fi
 
+  local docker_timeout="${FLEET_SYNC_DOCKER_TIMEOUT:-300}"
   echo "[verify-contracts] Pulling candidate ${img_id} (${image_ref})..." >&2
-  if ! docker pull "${image_ref}" >/dev/null; then
+  if ! timeout "${docker_timeout}" docker pull "${image_ref}" >/dev/null; then
     printf '0\n' >"${slot_dir}/non_root_ok"
     printf '0\n' >"${slot_dir}/probes_passed"
     printf '0\n' >"${slot_dir}/probes_total"
@@ -250,7 +273,7 @@ run_single_candidate() {
   while IFS= read -r probe_line; do
     [ -n "${probe_line}" ] || continue
     probes_total=$((probes_total + 1))
-    if docker run --rm --restart=no --init \
+    if timeout "${docker_timeout}" docker run --rm --restart=no --init \
       --cpus="${QA_CPU_LIMIT}" \
       --memory="${QA_MEM_LIMIT}" \
       --pids-limit="${QA_PIDS_LIMIT}" \
@@ -324,6 +347,11 @@ cmd_verify_contracts() {
   local abs_manifest work_dir trivy_cache abs_tarball=""
   abs_manifest="$(resolve_abs_file "${manifest}")"
   work_dir="$(mktemp -d "${TMPDIR:-/tmp}/fleet-sync-verify.XXXXXX")"
+  _FLEET_VERIFY_WORK_DIR="${work_dir}"
+  cleanup_verify_work_dir() {
+    [ -n "${_FLEET_VERIFY_WORK_DIR:-}" ] && rm -rf -- "${_FLEET_VERIFY_WORK_DIR}"
+  }
+  trap cleanup_verify_work_dir EXIT INT TERM
   if [ -n "${custom_trivy_cache}" ]; then
     [ ! -L "${custom_trivy_cache}" ] || die "Symlink rejected for --trivy-cache-dir (SEC-PATH-01)"
     trivy_cache="$(resolve_abs_dir "${custom_trivy_cache}")"
@@ -332,19 +360,12 @@ cmd_verify_contracts() {
     mkdir -p "${trivy_cache}"
   fi
   if [ "${offline_db}" -eq 1 ] && [ ! -f "${trivy_cache}/db/trivy.db" ]; then
-    rm -rf -- "${work_dir}"
     die "Offline Trivy DB missing at ${trivy_cache}/db/trivy.db (--offline-trivy-db fail-closed)"
   fi
   if [ -n "${image_tarball}" ]; then
-    [ ! -L "${image_tarball}" ] || die "Symlink rejected for --image-tarball (SEC-PATH-01)"
     abs_tarball="$(resolve_abs_file "${image_tarball}")"
   fi
   mkdir -p "${work_dir}/jobs"
-  _FLEET_VERIFY_WORK_DIR="${work_dir}"
-  cleanup_verify_work_dir() {
-    [ -n "${_FLEET_VERIFY_WORK_DIR:-}" ] && rm -rf -- "${_FLEET_VERIFY_WORK_DIR}"
-  }
-  trap cleanup_verify_work_dir EXIT INT TERM
 
   local plan_args=(--manifest /config/fleet-manifest.json --emit-dir /work/jobs ${group_args[@]+"${group_args[@]}"})
   if [ "${select_all}" -eq 1 ]; then
@@ -404,6 +425,7 @@ cmd_rotate() {
   local apply_mode=0
   local strict_mode=0
   local json_mode=0
+  local json_extra=()
   local report_md=""
   local repos=()
   while [ "$#" -gt 0 ]; do
@@ -439,6 +461,15 @@ cmd_rotate() {
         json_mode=1
         shift
         ;;
+      --limit)
+        [ "$#" -ge 2 ] || die "--limit requires a value"
+        json_extra+=(--limit "$2")
+        shift 2
+        ;;
+      --full)
+        json_extra+=(--full)
+        shift
+        ;;
       *)
         die "Unknown option for rotate: $1"
         ;;
@@ -453,6 +484,9 @@ cmd_rotate() {
   mount_mode="ro"
   local cli_args=(rotate)
   if [ "${apply_mode}" -eq 1 ]; then
+    if [ ! -w "${manifest_dir}" ] || [ ! -w "${abs_manifest}" ]; then
+      die "Manifest is read-only (${abs_manifest}); pass --manifest <writable-copy> for rotate --apply"
+    fi
     mount_mode="rw"
     cli_args+=(--apply)
   else
@@ -460,6 +494,7 @@ cmd_rotate() {
   fi
   [ "${strict_mode}" -eq 1 ] && cli_args+=(--strict)
   [ "${json_mode}" -eq 1 ] && cli_args+=(--json)
+  [ "${#json_extra[@]}" -gt 0 ] && cli_args+=("${json_extra[@]}")
 
   local mount_args=(-v "${manifest_dir}:/manifest-dir:${mount_mode}")
   cli_args+=(--manifest "/manifest-dir/${manifest_base}")

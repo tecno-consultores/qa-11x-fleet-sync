@@ -567,3 +567,23 @@ def test_v100_cert_cache_hmac_fail_closed_cases(
     cache_path.write_text(json.dumps(raw), encoding="utf-8")
     with pytest.raises(ContractError, match="Invalid certification hmac_sha256 hex digest"):
         load_and_verify_certification(cache_path, now=now)
+
+
+def test_offline_tarball_mode_evaluates_trivy_without_runtime_probes(tmp_path: Path) -> None:
+    """Offline --image-tarball slots record tarball_mode=1 so Trivy-only certification passes."""
+    manifest = _manifest()
+    spec = manifest.images[0]
+    jobs_dir = tmp_path / "tar-jobs"
+    emit_contract_plan_dir(build_contract_plan(manifest, only_ids=("py-uv",)), jobs_dir)
+    slot = jobs_dir / "000"
+    (slot / "tarball_mode").write_text("1\n", encoding="utf-8")
+    (slot / "non_root_ok").write_text("1\n", encoding="utf-8")
+    (slot / "probes_passed").write_text("0\n", encoding="utf-8")
+    (slot / "probes_total").write_text("0\n", encoding="utf-8")
+    (slot / "trivy_rc").write_text("0\n", encoding="utf-8")
+    (slot / "trivy.json").write_text(_clean_trivy_json(), encoding="utf-8")
+    outcomes = load_raw_outcomes_from_dir(jobs_dir)
+    assert outcomes[0].tarball_mode is True
+    cert = evaluate_contract_outcome(spec, outcomes[0])
+    assert cert.status == "PASSED"
+    assert cert.trivy_ok is True

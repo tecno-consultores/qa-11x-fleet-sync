@@ -60,10 +60,10 @@ sudo apt update && sudo apt install qa-11x-fleet-sync
 
 ### 1. Check All Pinned Digests (`~2–3s`, zero pulls)
 
-Queries the live OCI Registry v2 API (`HEAD` requests, no Docker Hub pull quota consumed) for all `35` images declared in `fleet-manifest.json` (`19` `qa-11x` + `16` `third-party`):
+Queries the live OCI Registry v2 API (`HEAD` requests, no Docker Hub pull quota consumed) for all `47` images declared in `fleet-manifest.json` (`23` `qa-11x` + `16` `third-party` + `8` `ops-11x`):
 
 ```bash
-./scripts/fleet-sync.sh check [--group qa-11x|third-party] [--manifest <path>]
+./scripts/fleet-sync.sh check [--group qa-11x|third-party|ops-11x] [--manifest <path>]
 ```
 
 Classifies every entry as:
@@ -118,7 +118,7 @@ Generates deterministic `dist/fleet.lock.json` (`schema_version: "1.0"`, `certif
 
 ## Declarative Catalog (`fleet-manifest.json`)
 
-`fleet-manifest.json` (`schema_version: "1.0"`) is the Single Source of Truth for `35` pinned images aligned with all `12` active `docker-qa` source repositories plus `qa-11x-hub` (`19` `"group": "qa-11x"` entries carrying `"source_dir"` provenance + `16` `"group": "third-party"` sidecars). Opt-in local post-build hook snippet: [`docs/buildqa-hook.sh.example`](docs/buildqa-hook.sh.example).
+`fleet-manifest.json` (`schema_version: "1.0"`) is the Single Source of Truth for `47` pinned images aligned with all active `docker-qa` source repositories plus `qa-11x-hub` and `ops-11x` (`23` `"group": "qa-11x"` entries carrying `"source_dir"` provenance + `16` `"group": "third-party"` sidecars + `8` `"group": "ops-11x"` entries). Opt-in local post-build hook snippet: [`docs/buildqa-hook.sh.example`](docs/buildqa-hook.sh.example).
 
 ---
 

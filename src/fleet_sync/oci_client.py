@@ -11,6 +11,7 @@ import json
 import os
 import re
 import threading
+import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -58,6 +59,8 @@ MANIFEST_ACCEPT = (
 
 _BEARER_PARAM_RE = re.compile(r'([A-Za-z0-9_-]+)="([^"]*)"')
 _VALID_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+_TRANSIENT_HTTP_STATUSES = frozenset({429, 502, 503, 504})
+_MAX_TRANSIENT_RETRIES = 2
 
 
 class CheckStatus(StrEnum):
@@ -272,6 +275,15 @@ class OciRegistryClient:
         self._token_cache: dict[tuple[str, str, str, str], str] = {}
         self._lock = threading.Lock()
 
+    def _send_with_retry(self, req: HttpRequest) -> HttpResponse:
+        resp = self._transport.send(req)
+        attempt = 0
+        while resp.status in _TRANSIENT_HTTP_STATUSES and attempt < _MAX_TRANSIENT_RETRIES:
+            attempt += 1
+            time.sleep(0.25 * attempt)
+            resp = self._transport.send(req)
+        return resp
+
     def _fetch_bearer_token(self, target_host: str, params: dict[str, str]) -> str:
         cache_key = (
             target_host,
@@ -285,7 +297,7 @@ class OciRegistryClient:
             return cached
         token_url = _build_token_url(params)
         headers = _dockerhub_basic_header(target_host, token_url, self._username, self._token)
-        resp = self._transport.send(HttpRequest("GET", token_url, headers, self._timeout))
+        resp = self._send_with_retry(HttpRequest("GET", token_url, headers, self._timeout))
         token = _parse_token_response(resp)
         with self._lock:
             self._token_cache[cache_key] = token
@@ -294,7 +306,7 @@ class OciRegistryClient:
     def _request_with_auth(
         self, method: str, url: str, extra_headers: dict[str, str]
     ) -> HttpResponse:
-        resp = self._transport.send(HttpRequest(method, url, dict(extra_headers), self._timeout))
+        resp = self._send_with_retry(HttpRequest(method, url, dict(extra_headers), self._timeout))
         if resp.status != 401:
             return resp
         challenge = parse_bearer_challenge(resp.headers.get("www-authenticate", ""))
@@ -303,7 +315,7 @@ class OciRegistryClient:
         target_host = (urllib.parse.urlparse(url).hostname or "").lower()
         bearer = self._fetch_bearer_token(target_host, challenge)
         authed_headers = {**extra_headers, "Authorization": f"Bearer {bearer}"}
-        return self._transport.send(HttpRequest(method, url, authed_headers, self._timeout))
+        return self._send_with_retry(HttpRequest(method, url, authed_headers, self._timeout))
 
     def _fetch_single_manifest_platform(
         self, target: RegistryTarget, payload: dict[str, Any]

@@ -425,4 +425,37 @@ teardown() {
   [ "${status}" -eq 1 ]
   run "${SCRIPT}" audit-sources --bad-flag
   [ "${status}" -eq 1 ]
+
+  # Check subcommand extra flags (--help, --workers, --timeout, --output, --limit, --full) and symlink guard
+  run "${SCRIPT}" check --help
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"Usage:"* ]]
+
+  local check_out="${WORK_TMP}/check-dir/report.json"
+  : >"${MOCK_LOG}"
+  run "${SCRIPT}" check --workers 4 --timeout 10 --output "${check_out}" --limit 5 --full --json
+  [ "${status}" -eq 0 ]
+  grep -q -- '--workers 4' "${MOCK_LOG}"
+  grep -q -- '--timeout 10' "${MOCK_LOG}"
+  grep -q -- '--output /check-out/report.json' "${MOCK_LOG}"
+  grep -q -- '--limit 5' "${MOCK_LOG}"
+  grep -q -- '--full' "${MOCK_LOG}"
+
+  # Rotate --apply fails fast on read-only manifest and forwards --limit/--full
+  local ro_dir="${WORK_TMP}/ro-mf"
+  mkdir -p "${ro_dir}"
+  cp "${REPO_ROOT}/fleet-manifest.json" "${ro_dir}/fleet-manifest.json"
+  chmod 0444 "${ro_dir}/fleet-manifest.json"
+  chmod 0555 "${ro_dir}"
+  run "${SCRIPT}" rotate --apply --manifest "${ro_dir}/fleet-manifest.json" --repo "${target_repo}"
+  chmod 0755 "${ro_dir}"
+  chmod 0644 "${ro_dir}/fleet-manifest.json"
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"Manifest is read-only"* ]]
+
+  : >"${MOCK_LOG}"
+  run "${SCRIPT}" rotate --dry-run --repo "${target_repo}" --limit 5 --full --json
+  [ "${status}" -eq 0 ]
+  grep -q -- '--limit 5' "${MOCK_LOG}"
+  grep -q -- '--full' "${MOCK_LOG}"
 }

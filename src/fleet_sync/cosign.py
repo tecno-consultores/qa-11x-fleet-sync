@@ -19,6 +19,7 @@ from fleet_sync.manifest import FleetManifest, ManifestError, load_strict_json, 
 
 COSIGN_SIDECAR_SUFFIX = ".cosign.bundle"
 COSIGN_BIN_ENV = "QA11X_COSIGN_BIN"
+COSIGN_TIMEOUT_SECONDS = 60
 _DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 _OFFLINE_SIGNING_CONFIG = (
     '{"mediaType":"application/vnd.dev.sigstore.signingconfig.v0.2+json",'
@@ -42,6 +43,10 @@ def _resolve_cosign_binary() -> str:
         raise ManifestError(
             "[QA-COSIGN-NO-BIN] 'cosign' binary not found on PATH "
             "(run inside pinned sinfallas/base-python-uv:3.15)."
+        )
+    if not Path(resolved).name.startswith("cosign"):
+        raise ManifestError(
+            f"[QA-COSIGN-INVALID-BIN] Untrusted {COSIGN_BIN_ENV} executable rejected: {candidate!r}"
         )
     return resolved
 
@@ -81,18 +86,30 @@ def _resolve_pub_key(pub_key: Path) -> Path:
     return resolved
 
 
+def _redact_cosign_output(text: str, env: dict[str, str]) -> str:
+    secret = env.get("COSIGN_PASSWORD", "")
+    if secret and secret in text:
+        return text.replace(secret, "[REDACTED]")
+    return text
+
+
 def _run_cosign(args: list[str], extra_env: dict[str, str] | None = None) -> tuple[int, str]:
     env = os.environ.copy()
     if extra_env:
         env.update(extra_env)
-    proc = subprocess.run(  # nosec B603
-        args,
-        capture_output=True,
-        text=True,
-        check=False,
-        env=env,
-    )
-    return proc.returncode, (proc.stderr or proc.stdout).strip()
+    try:
+        proc = subprocess.run(  # nosec B603
+            args,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+            timeout=COSIGN_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        return 124, f"cosign timed out after {COSIGN_TIMEOUT_SECONDS}s"
+    raw = (proc.stderr or proc.stdout).strip()
+    return proc.returncode, _redact_cosign_output(raw, env)
 
 
 def _invoke_sign_blob(artifact: Path, safe_key: Path, cosign_bin: str) -> str:
@@ -111,6 +128,7 @@ def _invoke_sign_blob(artifact: Path, safe_key: Path, cosign_bin: str) -> str:
             str(cfg_path),
             "--bundle",
             str(raw_bundle),
+            "--",
             str(artifact),
         ]
         pass_env = {"COSIGN_PASSWORD": os.environ.get("COSIGN_PASSWORD", "")}
@@ -172,6 +190,7 @@ def _verify_existing_sidecar(
         "--bundle",
         str(sidecar),
         "--insecure-ignore-tlog=true",
+        "--",
         str(lockfile_path),
     ]
     rc, detail = _run_cosign(cmd)
@@ -218,6 +237,7 @@ def _verify_single_oci_image(
         "--key",
         str(safe_pub),
         "--private-infrastructure=true",
+        "--",
         ref,
     ]
     rc, detail = _run_cosign(cmd)

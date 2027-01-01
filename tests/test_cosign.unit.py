@@ -317,3 +317,34 @@ def test_cosign_security_guards_and_oci_verify_cli(
     )
     with pytest.raises(ManifestError, match="QA-COSIGN-UNPINNED"):
         verify_oci_images_cosign(unpinned, ext_pub)
+
+
+def test_cosign_bin_validation_timeout_and_redaction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reject untrusted QA11X_COSIGN_BIN, bound timeout, and redact COSIGN_PASSWORD."""
+    from fleet_sync.cosign import _resolve_cosign_binary, _run_cosign
+
+    monkeypatch.setenv("QA11X_COSIGN_BIN", "sh")
+    with pytest.raises(ManifestError, match="QA-COSIGN-INVALID-BIN"):
+        _resolve_cosign_binary()
+    monkeypatch.delenv("QA11X_COSIGN_BIN", raising=False)
+
+    def _timeout_run(*_a: Any, **_k: Any) -> Any:
+        raise subprocess.TimeoutExpired(cmd=["cosign"], timeout=60)
+
+    monkeypatch.setattr(subprocess, "run", _timeout_run)
+    rc, detail = _run_cosign(["cosign", "version"])
+    assert rc == 124
+    assert "timed out" in detail
+
+    class _FakeProc:
+        returncode = 1
+        stderr = "bad key secret-pass-xyz failed"
+        stdout = ""
+
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: _FakeProc())
+    rc2, detail2 = _run_cosign(["cosign", "sign-blob"], {"COSIGN_PASSWORD": "secret-pass-xyz"})
+    assert rc2 == 1
+    assert "secret-pass-xyz" not in detail2
+    assert "[REDACTED]" in detail2
