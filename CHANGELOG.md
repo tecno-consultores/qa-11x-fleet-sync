@@ -7,8 +7,11 @@ All notable changes to **qa-11x-fleet-sync** are documented in this file (Keep a
 
 ## [Unreleased]
 
+## [1.4.0] - 2027-01-02
+
 ### Added
 - **Multi-Arch `base-c-cpp` & `base-linux-kernel` Base Images (`fleet-manifest.json`, `tests/test_manifest.unit.py`, `tests/test_cli.unit.py`, `tests/lab/verify_lab.py`, `README.{md,es.md}`, `TESTING.{md,es.md}`, `llms.txt`):** Registered `c-cpp-{15,14,13}` (`sinfallas/base-c-cpp:{15,14,13}`, `source_dir: base-c-cpp`) and `linux-kernel-{15,14,13}` (`sinfallas/base-linux-kernel:{15,14,13}`, `source_dir: base-linux-kernel`) as multi-arch (`linux/amd64`, `linux/arm64`), non-root, Trivy `0 HIGH / 0 CRITICAL` entries in group `qa-11x` (`47 → 53` total catalog images: `29` `qa-11x` + `16` `third-party` + `8` `ops-11x`) with verified SHA-256 digests and declarative runtime probes (`gcc`, `clang`, `clang-tidy`, `cppcheck`, `lizard`, `gcovr`, `mull-runner-*`, `sparse`, `smatch`, `spatch`, `pahole`).
+- **Hardening & Release Packaging (`1.4.0-1`):** Carries forward the atomic `0o644`/`0o600` writes, offline `--image-tarball` mode, `QA11X_COSIGN_BIN` guard + timeouts + redaction, transient OCI HTTP retries (`429/502/503/504`), symlink guards, and updated Launchpad.net `MANIFEST.json` (`1.4.0-1`).
 
 ## [1.3.1] - 2026-12-31
 
