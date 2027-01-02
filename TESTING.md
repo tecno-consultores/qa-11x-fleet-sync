@@ -21,7 +21,7 @@
 | Mutation Testing | `make qa-mutation` | `qa-python` (`--network none`) | Offline `mutmut` in isolated `/tmp` workspace enforcing `MSI >= 80.0%` |
 | Full Local Pipeline | `make qa-all` | `qa-python` + `qa-bash` | Sequential `qa-lint` + `qa-unit` |
 | Launchpad `.deb` Payload Verification | `make verify-deb-payload` | `qa-python` (`--network none`) | Pure Python 3.15 stdlib verification of `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json` (`0755`/`0644` disk & git modes, `manual-launchpad-ppa-only`, zero `.deb` built) |
-| Live OCI Verification | `./scripts/fleet-sync.sh check` | `qa-python` (online HEAD/GET) | Real OCI Registry v2 check across all `35` manifest entries (`0` `BROKEN_404`) |
+| Live OCI Verification | `./scripts/fleet-sync.sh check` | `qa-python` (online HEAD/GET) | Real OCI Registry v2 check across all `53` manifest entries (`0` `BROKEN_404`) |
 | Safe Cache Cleanup | `make qa-clean` | `alpine:3.21` | Removes Level-1 technical caches (`mutants`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`); preserves reports and Docker images |
 
 ## Verified Scoreboard (`v1.1.0` Wave 5)
@@ -34,7 +34,7 @@
 | Embedded Offline Lab (`make qa-lab`) | Virgin + Nominal (`R2` + `.sha256`/Cosign sidecar roundtrip & tamper) + Degraded + Mutants · **`0.44s`** · Zero-Footprint | `< 60s` |
 | Mutation Testing (`make qa-mutation`) | **`82.51%`** MSI (`>= 80.0%`) | `>= 80.0%` |
 | Debian Payload Readiness (`make verify-deb-payload`, Launchpad.net manual PPA) | `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json` verified (`14` files, `0755`/`0644`, `0` `.deb` built) | `0` errors |
-| Architecture, Spec & Security | FINOS CALM `1.2` (`1.1.0`), `36` catalog images (`20` `qa-11x` incl. `sast-opengrep` + `16` `third-party`), `0` STIG/OWASP findings | `0` blockers |
+| Architecture, Spec & Security | FINOS CALM `1.2` (`1.1.0`), `53` catalog images (`29` `qa-11x` incl. `base-c-cpp:{15,14,13}` & `base-linux-kernel:{15,14,13}` + `16` `third-party` + `8` `ops-11x`), `0` STIG/OWASP findings | `0` blockers |
 
 ## Minimum Thresholds
 

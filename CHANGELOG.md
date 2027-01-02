@@ -7,6 +7,9 @@ All notable changes to **qa-11x-fleet-sync** are documented in this file (Keep a
 
 ## [Unreleased]
 
+### Added
+- **Multi-Arch `base-c-cpp` & `base-linux-kernel` Base Images (`fleet-manifest.json`, `tests/test_manifest.unit.py`, `tests/test_cli.unit.py`, `tests/lab/verify_lab.py`, `README.{md,es.md}`, `TESTING.{md,es.md}`, `llms.txt`):** Registered `c-cpp-{15,14,13}` (`sinfallas/base-c-cpp:{15,14,13}`, `source_dir: base-c-cpp`) and `linux-kernel-{15,14,13}` (`sinfallas/base-linux-kernel:{15,14,13}`, `source_dir: base-linux-kernel`) as multi-arch (`linux/amd64`, `linux/arm64`), non-root, Trivy `0 HIGH / 0 CRITICAL` entries in group `qa-11x` (`47 → 53` total catalog images: `29` `qa-11x` + `16` `third-party` + `8` `ops-11x`) with verified SHA-256 digests and declarative runtime probes (`gcc`, `clang`, `clang-tidy`, `cppcheck`, `lizard`, `gcovr`, `mull-runner-*`, `sparse`, `smatch`, `spatch`, `pahole`).
+
 ## [1.3.1] - 2026-12-31
 
 ### Changed

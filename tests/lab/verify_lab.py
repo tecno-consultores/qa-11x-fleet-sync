@@ -526,7 +526,7 @@ def _verify_ops_11x_group_export(work_root: Path) -> None:
 
 
 def _verify_full_catalog_export(work_root: Path) -> None:
-    """H-03/H-04: full catalog exports 47 images (23 qa-11x + 16 third-party + 8 ops-11x)."""
+    """H-03/H-04: full catalog exports 53 images (29 qa-11x + 16 third-party + 8 ops-11x)."""
     repo_root = LAB_ROOT.parent.parent
     lock_out = work_root / "full-catalog" / "fleet.lock.json"
     res = export_lockfile(
@@ -534,10 +534,10 @@ def _verify_full_catalog_export(work_root: Path) -> None:
         output_path=lock_out,
         cache_path=work_root / "no-cache.json",
     )
-    _require(res.image_count == 47, f"Expected 47 total images, got {res.image_count}")
+    _require(res.image_count == 53, f"Expected 53 total images, got {res.image_count}")
     doc = json.loads(lock_out.read_text(encoding="utf-8"))
     groups = Counter(entry["group"] for entry in doc["images"])
-    _require(groups["qa-11x"] == 23, f"Expected 23 qa-11x images, got {groups['qa-11x']}")
+    _require(groups["qa-11x"] == 29, f"Expected 29 qa-11x images, got {groups['qa-11x']}")
     _require(
         groups["third-party"] == 16,
         f"Expected 16 third-party images, got {groups['third-party']}",
@@ -549,11 +549,15 @@ def _verify_full_catalog_export(work_root: Path) -> None:
     poetry_sha = "sha256:b09bbe82b62367d7ac29f74ba99ec1d70e922698040c444121ccacb6613c3215"
     tofu_sha = "sha256:83c907560c762851105633bcf94ebb28cea4a70a3523c3f6c8372b7ba2c90845"
     tf_sha = "sha256:7fb28d03cf8bb93284398d5c160871993fddc46cf506896f8e9a300c7616a2bf"
+    ccpp_sha = "sha256:d00a0a1dc38977ea5b472d58b1b7bab1e198d897d8d2c40c6d94f02991c7aac8"
+    krn_sha = "sha256:a3336a0c3fba02fcf780897012749852a601b816830eed8ed59b5991b205a536"
     _require(by_id["qa-11x-hub-api-1.2.2"]["digest"] == api_sha, "Unexpected hub-api digest")
     _require(by_id["qa-11x-hub-web-1.2.2"]["digest"] == web_sha, "Unexpected hub-web digest")
     _require(by_id["python-poetry-3.15"]["digest"] == poetry_sha, "Unexpected poetry digest")
     _require(by_id["opentofu-1.13"]["digest"] == tofu_sha, "Unexpected opentofu digest")
     _require(by_id["terraform-1.17"]["digest"] == tf_sha, "Unexpected terraform digest")
+    _require(by_id["c-cpp-15"]["digest"] == ccpp_sha, "Unexpected c-cpp-15 digest")
+    _require(by_id["linux-kernel-15"]["digest"] == krn_sha, "Unexpected linux-kernel-15 digest")
 
 
 def run_lab() -> int:

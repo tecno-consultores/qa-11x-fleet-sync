@@ -526,6 +526,163 @@
       ]
     },
     {
+      "id": "c-cpp-15",
+      "group": "qa-11x",
+      "source_dir": "base-c-cpp",
+      "repo": "sinfallas/base-c-cpp",
+      "tag": "15",
+      "digest": "sha256:d00a0a1dc38977ea5b472d58b1b7bab1e198d897d8d2c40c6d94f02991c7aac8",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "gcc --version >/dev/null",
+        "clang --version >/dev/null",
+        "clang-tidy --version >/dev/null",
+        "clang-format --version >/dev/null",
+        "cppcheck --version >/dev/null",
+        "lizard --version >/dev/null",
+        "cmake --version >/dev/null",
+        "ninja --version >/dev/null",
+        "gcovr --version >/dev/null",
+        "mull-runner-21 --version >/dev/null"
+      ]
+    },
+    {
+      "id": "c-cpp-14",
+      "group": "qa-11x",
+      "source_dir": "base-c-cpp",
+      "repo": "sinfallas/base-c-cpp",
+      "tag": "14",
+      "digest": "sha256:830a45d05eb6e7fd366cc4428f80d273bae67d7eadea9b189ce9d5ba24efb6f5",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "gcc --version >/dev/null",
+        "clang --version >/dev/null",
+        "clang-tidy --version >/dev/null",
+        "cppcheck --version >/dev/null",
+        "lizard --version >/dev/null",
+        "gcovr --version >/dev/null",
+        "mull-runner-19 --version >/dev/null"
+      ]
+    },
+    {
+      "id": "c-cpp-13",
+      "group": "qa-11x",
+      "source_dir": "base-c-cpp",
+      "repo": "sinfallas/base-c-cpp",
+      "tag": "13",
+      "digest": "sha256:8c6d6f885bdea9244998e0906ff8dbcebcded38892626494133ce61cf44b8d4f",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "gcc --version >/dev/null",
+        "clang --version >/dev/null",
+        "clang-tidy --version >/dev/null",
+        "cppcheck --version >/dev/null",
+        "lizard --version >/dev/null",
+        "gcovr --version >/dev/null",
+        "mull-runner-18 --version >/dev/null"
+      ]
+    },
+    {
+      "id": "linux-kernel-15",
+      "group": "qa-11x",
+      "source_dir": "base-linux-kernel",
+      "repo": "sinfallas/base-linux-kernel",
+      "tag": "15",
+      "digest": "sha256:a3336a0c3fba02fcf780897012749852a601b816830eed8ed59b5991b205a536",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "gcc --version >/dev/null",
+        "clang --version >/dev/null",
+        "sparse --version >/dev/null",
+        "smatch --version >/dev/null",
+        "spatch --version >/dev/null",
+        "pahole --version >/dev/null",
+        "cppcheck --version >/dev/null"
+      ]
+    },
+    {
+      "id": "linux-kernel-14",
+      "group": "qa-11x",
+      "source_dir": "base-linux-kernel",
+      "repo": "sinfallas/base-linux-kernel",
+      "tag": "14",
+      "digest": "sha256:1b65639dd8a55da67d1ecef7d58967a2939b2893fa57305867fd7ea5e8e847bf",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "gcc --version >/dev/null",
+        "clang --version >/dev/null",
+        "sparse --version >/dev/null",
+        "smatch --version >/dev/null",
+        "spatch --version >/dev/null",
+        "pahole --version >/dev/null"
+      ]
+    },
+    {
+      "id": "linux-kernel-13",
+      "group": "qa-11x",
+      "source_dir": "base-linux-kernel",
+      "repo": "sinfallas/base-linux-kernel",
+      "tag": "13",
+      "digest": "sha256:5dcda9299c28a7dd6b4220a04f0ed4af7f6ada9dff05619732308c5cd5b3ff7e",
+      "required_platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "require_non_root": true,
+      "trivy_gate": {
+        "max_high": 0,
+        "max_critical": 0
+      },
+      "runtime_probes": [
+        "gcc --version >/dev/null",
+        "clang --version >/dev/null",
+        "sparse --version >/dev/null",
+        "smatch --version >/dev/null",
+        "spatch --version >/dev/null",
+        "pahole --version >/dev/null"
+      ]
+    },
+    {
       "id": "qa-11x-hub-api-1.2.2",
       "group": "qa-11x",
       "source_dir": "qa-11x-hub",

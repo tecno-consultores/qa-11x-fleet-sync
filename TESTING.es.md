@@ -21,7 +21,7 @@
 | Pruebas de Mutación | `make qa-mutation` | `qa-python` (`--network none`) | `mutmut` offline en `/tmp` aislado exigiendo `MSI >= 80.0%` |
 | Pipeline Local Completo | `make qa-all` | `qa-python` + `qa-bash` | `qa-lint` + `qa-unit` secuenciales |
 | Verificación de Payload `.deb` Launchpad | `make verify-deb-payload` | `qa-python` (`--network none`) | Verificación stdlib puro Python 3.15 de `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json` (modos `0755`/`0644` disco y git, `manual-launchpad-ppa-only`, cero `.deb` construidos) |
-| Verificación OCI en Vivo | `./scripts/fleet-sync.sh check` | `qa-python` (HEAD/GET en línea) | Consulta OCI Registry v2 real sobre las `35` entradas del manifiesto (`0` `BROKEN_404`) |
+| Verificación OCI en Vivo | `./scripts/fleet-sync.sh check` | `qa-python` (HEAD/GET en línea) | Consulta OCI Registry v2 real sobre las `53` entradas del manifiesto (`0` `BROKEN_404`) |
 | Limpieza Segura de Caché | `make qa-clean` | `alpine:3.21` | Purga cachés técnicas Nivel-1 (`mutants`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`); preserva reportes e imágenes Docker |
 
 ## Tablero Verificado (`v1.1.0` Ola 5)
@@ -34,7 +34,7 @@
 | Laboratorio Embebido Offline (`make qa-lab`) | Virgen + Nominal (`R2` + sidecar `.sha256`/Cosign roundtrip y manipulación) + Degradado + Mutantes · **`0.44s`** · Zero-Footprint | `< 60s` |
 | Pruebas de Mutación (`make qa-mutation`) | **`82.51%`** MSI (`>= 80.0%`) | `>= 80.0%` |
 | Payload Debian Listo (`make verify-deb-payload`, PPA manual Launchpad.net) | `packaging/deb-payloads/qa-11x-fleet-sync/MANIFEST.json` verificado (`14` archivos, `0755`/`0644`, `0` `.deb` construidos) | `0` errores |
-| Arquitectura, Spec y Seguridad | FINOS CALM `1.2` (`1.1.0`), `36` imágenes en catálogo (`20` `qa-11x` incl. `sast-opengrep` + `16` `third-party`), `0` hallazgos STIG/OWASP | `0` bloqueos |
+| Arquitectura, Spec y Seguridad | FINOS CALM `1.2` (`1.1.0`), `53` imágenes en catálogo (`29` `qa-11x` incl. `base-c-cpp:{15,14,13}` y `base-linux-kernel:{15,14,13}` + `16` `third-party` + `8` `ops-11x`), `0` hallazgos STIG/OWASP | `0` bloqueos |
 
 ## Umbrales Mínimos
 

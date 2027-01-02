@@ -54,17 +54,19 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
     manifest_path = Path("fleet-manifest.json")
     manifest = load_manifest(manifest_path)
     assert manifest.schema_version == "1.0"
-    assert len(manifest.images) == 47
+    assert len(manifest.images) == 53
     qa_11x = manifest.filter_group("qa-11x")
     third_party = manifest.filter_group("third-party")
-    assert len(qa_11x.images) == 23
+    assert len(qa_11x.images) == 29
     assert len(third_party.images) == 16
-    assert len(qa_11x.images) + len(third_party.images) == 39
+    assert len(qa_11x.images) + len(third_party.images) == 45
     assert {img.source_dir for img in qa_11x.images} == {
         "base-bash-qa",
+        "base-c-cpp",
         "base-dotnet",
         "base-go",
         "base-java",
+        "base-linux-kernel",
         "base-mobile-appium",
         "base-node-ionic",
         "basephpcomposer",
@@ -83,6 +85,21 @@ def test_real_fleet_manifest_matches_docker_qa_and_third_party() -> None:
     assert "sast-opengrep" in by_id
     assert "opentofu-1.13" in by_id
     assert "terraform-1.17" in by_id
+    for img_id in (
+        "c-cpp-15",
+        "c-cpp-14",
+        "c-cpp-13",
+        "linux-kernel-15",
+        "linux-kernel-14",
+        "linux-kernel-13",
+    ):
+        assert img_id in by_id
+    assert by_id["c-cpp-15"].digest == (
+        "sha256:d00a0a1dc38977ea5b472d58b1b7bab1e198d897d8d2c40c6d94f02991c7aac8"
+    )
+    assert by_id["linux-kernel-15"].digest == (
+        "sha256:a3336a0c3fba02fcf780897012749852a601b816830eed8ed59b5991b205a536"
+    )
     assert "flutter-debug-3.50" in by_id
     assert "flutter-builder" in by_id
     assert "@sha256:9aa9aff3..." in by_id["bash-qa"].short_prefix_patterns

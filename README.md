@@ -60,7 +60,7 @@ sudo apt update && sudo apt install qa-11x-fleet-sync
 
 ### 1. Check All Pinned Digests (`~2–3s`, zero pulls)
 
-Queries the live OCI Registry v2 API (`HEAD` requests, no Docker Hub pull quota consumed) for all `47` images declared in `fleet-manifest.json` (`23` `qa-11x` + `16` `third-party` + `8` `ops-11x`):
+Queries the live OCI Registry v2 API (`HEAD` requests, no Docker Hub pull quota consumed) for all `53` images declared in `fleet-manifest.json` (`29` `qa-11x` + `16` `third-party` + `8` `ops-11x`):
 
 ```bash
 ./scripts/fleet-sync.sh check [--group qa-11x|third-party|ops-11x] [--manifest <path>]
