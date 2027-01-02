@@ -31,3 +31,6 @@ htmlcov/
 .env
 .env.*
 !.env.example
+
+# Local comparative benchmark notes
+/comparative.md
